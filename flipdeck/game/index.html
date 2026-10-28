@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Axis game</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#16181a;
+    color:#f3ead8; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; padding:24px; box-sizing:border-box; }
+  a { color:#d8a648; }
+</style>
+</head>
+<body>
+  <p id="msg">Opening the game…</p>
+  <script>
+    /* A shared Axis game (rn220): https://dfogel89.github.io/flipdeck/game/?id=<id>. This path is under /flipdeck/,
+       which the app claims, so with Axis installed the phone opens the game in the app's Review and this page never
+       loads. Without the app, forward to the web replay page, which lives OUTSIDE the claimed prefix and reads the
+       same shared record. */
+    var id = (new URLSearchParams(location.search).get("id") || "").replace(/[^a-z0-9]/g, "").slice(0, 12);
+    var to = "/replay/flipdeck/?id=" + id;
+    document.getElementById("msg").innerHTML = '<a href="' + to + '">Watch the game</a>';
+    location.replace(to);
+  </script>
+</body>
+</html>

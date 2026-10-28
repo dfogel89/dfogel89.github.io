@@ -63,6 +63,7 @@
 <div class="wrap">
   <h1>Axis</h1>
   <p class="sub" id="sub">Loading the game…</p>
+  <p class="sub" id="inApp" hidden><a id="inAppLink" href="#" style="color:#d8a648">Have Axis? Open this game in the app to review it</a></p>
   <div id="app" hidden>
     <div class="panel">
       <div class="names"><span id="nK"></span><span id="nW"></span></div>
@@ -133,7 +134,20 @@ var API_KEY = "AIzaSyAF5Sk46fRVitCbu0Ca9Ev__HZ2mIeMrU0";
 var LETTERS = "ABCDEFGH";
 var CORNERS = [0, 7, 56, 63];
 
-var code = (new URLSearchParams(location.search).get("code") || "").replace(/[^0-9]/g, "").slice(0, 4);
+var params = new URLSearchParams(location.search);
+var code = (params.get("code") || "").replace(/[^0-9]/g, "").slice(0, 4);
+/* A GAME SHARED FROM THE APP (Axis rn220): ?id=<12 letters/digits>, stored once at flipdeck/shared/<id> as
+   { by, at, g } with g the JSON string { v: 1, room, snaps }. Computer games have no room on the server, so this is
+   their only way here. Only the room is used; the hand snapshots in it are for the app's Review and are not shown. */
+var shareId = (params.get("id") || "").replace(/[^a-z0-9]/g, "").slice(0, 12);
+if (shareId.length === 12) {
+  document.getElementById("inAppLink").href = "flipdeck://game?id=" + shareId;
+  document.getElementById("inApp").hidden = false;
+}
+function roomFromShared(rec) {
+  if (!rec || typeof rec.g !== "string") return null;
+  try { var p = JSON.parse(rec.g); return p && p.v === 1 && p.room ? p.room : null; } catch (e) { return null; }
+}
 var room = null, game = null, frames = [], evals = [], idx = 0, timer = null;
 
 function fail(msg) {
@@ -337,16 +351,17 @@ function signIn() {
     .then(function (j) { return j.idToken; });
 }
 
-if (!code) {
-  fail("This link doesn't have a game code in it. Ask for the replay link again.");
+if (!code && shareId.length !== 12) {
+  fail("This link doesn't have a game in it. Ask for the link again.");
 } else {
   signIn()
     .then(function (token) {
-      return fetch(DB + "/flipdeck/rooms/" + code + ".json?auth=" + encodeURIComponent(token));
+      return fetch(DB + (shareId.length === 12 ? "/flipdeck/shared/" + shareId : "/flipdeck/rooms/" + code) + ".json?auth=" + encodeURIComponent(token));
     })
     .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
     .then(function (data) {
-      if (!data) { fail("There's no game with code <b>" + code + "</b> any more."); return; }
+      if (shareId.length === 12) data = roomFromShared(data);
+      if (!data) { fail(shareId ? "That shared game couldn't be found." : "There's no game with code <b>" + code + "</b> any more."); return; }
       room = data; game = room.game || null;
       if (!game || !Array.isArray(game.log) || !game.log.length) {
         fail("This game was played before moves were recorded, so there's nothing to step through.");
