@@ -174,7 +174,7 @@ function nameOf(s) {
   var p = room && room.players && room.players[s];
   return (p && p.name) || ("Seat " + s);
 }
-function cellName(i) { return "R" + (Math.floor(i / 9) + 1) + "C" + ((i % 9) + 1); }
+function cellName(i) { return "ABCDEFGHI"[i % 9] + (Math.floor(i / 9) + 1); }   // rn153: chess-style, as the app
 
 /* RTDB strips nulls and can hand arrays back as keyed objects, so every list
    read goes through this — the same reason the app has normalizeRoom(). */
