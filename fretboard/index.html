@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Fretwise</title>
-<meta name="claude:search" content="Fretwise is a fretboard trainer for guitar (22 frets) and bass (21 frets). You name a marked note by voice, keyboard or button, or find a named note by playing it into the microphone or clicking the neck. Drills can be limited to strings, fret ranges, keys and intervals, and a progress map shows which positions are weak. Also known as a fretboard note quiz or neck memorization tool.">
+<meta name="claude:search" content="Fretwise is a fretboard trainer for guitar (22 frets) and bass (21 frets). You name a marked note by voice, keyboard or button, or find a named note by playing it into the microphone or clicking the neck. Drills can be limited to strings, fret ranges and keys, and can walk the notes in fourths, fifths or other intervals. A progress map shows which positions are weak. Also known as a fretboard note quiz or neck memorization tool.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -204,7 +204,7 @@ kbd{font-family:inherit;font-size:12px;font-weight:700;border:1px solid var(--li
           </div>
           <div id="keyNotes" class="hint"></div>
         </div>
-        <div class="row" id="rowIv"><span class="lab">Intervals (above the root)</span><div class="chips" id="chIv"></div></div>
+        <div class="row" id="rowIv"><span class="lab">Each note is the last one moved up by</span><div class="chips" id="chIv"></div><div class="hint" id="seqHint"></div></div>
         <div class="row"><span class="lab">Options</span>
           <label class="check" id="optString"><input type="checkbox" id="ckString"><span>Name the string to find it on. Off: any string in the focus area counts.</span></label>
           <label class="check" id="optOct"><input type="checkbox" id="ckOct"><span>With the mic, accept the right note in any octave.</span></label>
@@ -223,6 +223,7 @@ kbd{font-family:inherit;font-size:12px;font-weight:700;border:1px solid var(--li
         <h2>How to use it</h2>
         <ul class="tips">
           <li>Do each step both ways: name the note, then find it.</li>
+          <li>Interval sequence walks the notes in fourths, fifths or another interval, the way chord roots tend to move. Try it on one string at a time.</li>
           <li>Voice: say the letter, then “sharp” or “flat”. “Charlie” or “Delta” style words work too, and help when letters get misheard.</li>
           <li>Keyboard: <kbd>A</kbd>–<kbd>G</kbd> answers, <kbd>Shift</kbd> adds a sharp, <kbd>Space</kbd> shows the answer or moves on.</li>
           <li>Short daily sessions beat long ones. Move on when a step passes 85%.</li>
@@ -260,7 +261,7 @@ const DEF={inst:'guitar',mode:'name',drill:'notes',
   strings:{guitar:[1,1,1,1,1,1],bass:[1,1,1,1]},
   range:{guitar:[0,12],bass:[0,12]},
   pool:'natural',tonic:7,scale:'major',acc:'mix',
-  ivs:[3,4,5,7,12],nameString:true,anyOct:false,sound:true,
+  step:5,nameString:true,anyOct:false,sound:true,
   stats:{guitar:{},bass:{}}};
 function load(){
   let s={};
@@ -268,11 +269,12 @@ function load(){
   const o=Object.assign({},JSON.parse(JSON.stringify(DEF)),s);
   for(const k of ['strings','range','stats']) o[k]=Object.assign({},JSON.parse(JSON.stringify(DEF[k])),s[k]||{});
   if(!INST[o.inst])o.inst='guitar';
+  if(![5,7,1,2,3,4].includes(o.step))o.step=5;
   return o;
 }
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
 let S=load();
-const ses={total:0,correct:0,streak:0,ms:[],retry:[],lastKey:null};
+const ses={total:0,correct:0,streak:0,ms:[],retry:[],lastKey:null,seq:{pc:null,start:null}};
 let q=null,nextT=null,view='quiz',fb={cls:'',text:''},resetArm=false;
 
 const I=()=>INST[S.inst];
@@ -302,7 +304,7 @@ function poolSet(){
   return new Set([0,1,2,3,4,5,6,7,8,9,10,11]);
 }
 function noteName(pc,flat){
-  if(S.pool==='key'&&S.drill==='notes'){const k=keyInfo().names[pc];if(k)return k}
+  if(S.pool==='key'){const k=keyInfo().names[pc];if(k)return k}
   if(NAT.includes(pc))return SH[pc];
   if(flat===undefined)flat=S.acc==='flat';
   return (flat?FL:SH)[pc];
@@ -331,31 +333,47 @@ function wpick(items,keyf){
   for(let i=0;i<items.length;i++){r-=w[i];if(r<=0&&w[i]>0)return items[i]}
   return items[items.length-1];
 }
+const STEPS=[[5,'4ths'],[7,'5ths'],[1,'Half steps'],[2,'Whole steps'],[3,'Minor 3rds'],[4,'Major 3rds']];
+function seqAdvance(st,pool){
+  // Walk pitch classes by the chosen interval. Short cycles (3rds, whole steps) shift up a half step when they close.
+  let {pc,start}=st;
+  const full=[5,7,1].includes(S.step);
+  for(let i=0;i<60;i++){
+    if(pc==null){start=S.pool==='key'?S.tonic:0;pc=start}
+    else{
+      pc=(pc+S.step)%12;
+      if(pc===start&&!full){start=(start+1)%12;pc=start}
+    }
+    if(pool.has(pc))break;
+  }
+  return {pc,start};
+}
+function seqPreview(n){
+  const pool=new Set(active().map(p=>midiAt(p)%12)),out=[];
+  if(!pool.size)return out;
+  let st={pc:ses.seq.pc,start:ses.seq.start};
+  for(let i=0;i<n;i++){st=seqAdvance(st,pool);out.push(noteName(st.pc,q?q.flat:undefined))}
+  return out;
+}
 function next(){
   clearTimeout(nextT);clearTimeout(vt);
   fb={cls:'',text:''};q=null;
-  if(S.drill==='notes'){
-    const act=active();
-    if(act.length){
-      let p=null;
+  const act=active();
+  if(act.length){
+    let p=null,flat=S.acc==='flat'||(S.acc==='mix'&&Math.random()<.5);
+    if(S.drill==='intervals'){
+      ses.seq=seqAdvance(ses.seq,new Set(act.map(a=>midiAt(a)%12)));
+      p=wpick(act.filter(a=>midiAt(a)%12===ses.seq.pc),nkey);
+      flat=S.step===5?true:S.step===7?false:S.acc==='flat';
+    }else{
       const i=ses.retry.findIndex(r=>r.due<=ses.total&&r.mode===S.mode&&r.inst===S.inst&&nkey(r)!==ses.lastKey&&act.some(a=>a.s===r.s&&a.f===r.f));
       if(i>=0)p=ses.retry.splice(i,1)[0];else p=wpick(act,nkey);
-      const midi=midiAt(p),pc=midi%12;
-      q={type:'note',s:p.s,f:p.f,midi,pc,flat:S.acc==='flat'||(S.acc==='mix'&&Math.random()<.5),key:nkey(p)};
-      if(S.mode==='find')q.targets=act.filter(a=>midiAt(a)%12===pc&&(!S.nameString||a.s===p.s));
     }
-  }else if(S.ivs.length){
-    const roots=region(),N=I().frets;
-    const semis=wpick(S.ivs.map(x=>({x})),it=>ikey(it.x)).x;
-    for(let t=0;t<40&&roots.length&&!q;t++){
-      const root=roots[rand(roots.length)],tm=midiAt(root)+semis,all=[];
-      I().strings.forEach((o,s)=>{const f=tm-o;if(f>=0&&f<=N)all.push({s,f})});
-      const near=all.filter(a=>Math.abs(a.f-root.f)<=5&&!(a.s===root.s&&a.f===root.f));
-      if(!near.length)continue;
-      q={type:'iv',root,semis,tmidi:tm,target:near[rand(near.length)],near,key:ikey(semis),flat:S.acc==='flat'};
-    }
+    const midi=midiAt(p),pc=midi%12;
+    q={type:'note',s:p.s,f:p.f,midi,pc,flat,key:nkey(p)};
+    if(S.mode==='find')q.targets=act.filter(a=>midiAt(a)%12===pc&&(!S.nameString||a.s===p.s));
+    Object.assign(q,{marks:[],first:true,done:false,t0:performance.now()});ses.lastKey=q.key;
   }
-  if(q){Object.assign(q,{marks:[],first:true,done:false,t0:performance.now()});ses.lastKey=q.key}
   render();
 }
 
@@ -367,7 +385,7 @@ function record(ok,ms){
   r.score=r.n?r.score*.6+qual*.4:qual*.7;r.n++;
   ses.total++;
   if(ok){ses.correct++;ses.streak++;ses.ms.push(ms)}
-  else{ses.streak=0;if(q.type==='note')ses.retry.push({s:q.s,f:q.f,mode:S.mode,inst:S.inst,due:ses.total+2+rand(3)})}
+  else{ses.streak=0;if(S.drill==='notes')ses.retry.push({s:q.s,f:q.f,mode:S.mode,inst:S.inst,due:ses.total+2+rand(3)})}
   save();
 }
 function answerLabel(v){return q.type==='iv'?IV[v][1]:bothNames(v)}
@@ -517,7 +535,7 @@ function renderText(){
     sub.textContent='Red is shaky, green is fast and right, hollow is not seen yet. Click a spot for details.';
   }else if(!q){
     eye.textContent='Nothing to ask';big.textContent='—';
-    sub.textContent=S.drill==='intervals'?'Pick at least one interval, and widen the fret range if needed.':'No notes match this focus. Turn on a string or widen the fret range.';
+    sub.textContent='No notes match this focus. Turn on a string or widen the fret range.';
   }else if(q.type==='note'&&S.mode==='name'){
     eye.textContent='Name this note';
     big.textContent=q.done?noteName(q.pc,q.flat):'?';
@@ -527,7 +545,7 @@ function renderText(){
     eye.textContent=micOn?'Find it and play it':'Find it on the neck';
     big.textContent=noteName(q.pc,q.flat);
     if(q.done)big.classList.add(q.ok?'good':'bad');
-    sub.textContent=S.nameString?'on the '+stringName(q.s)+' string':'anywhere in the lit area';
+    sub.textContent=(S.nameString?'on the '+stringName(q.s)+' string':'anywhere in the lit area')+(S.drill==='intervals'?'  ·  then '+seqPreview(3).join(' → '):'');
   }else if(S.mode==='name'){
     eye.textContent='Name the interval';
     big.textContent=q.done?IV[q.semis][0]:'?';
@@ -588,7 +606,6 @@ function renderInputs(){
   $('#btnSkip').textContent=q&&q.done?'Next':'Show answer';
   $('#btnMap').textContent=quiz?'Progress map':'Back to practice';
   $('#btnMap').className='btn'+(quiz?'':' primary');
-  $('#btnMap').hidden=S.drill!=='notes';
   let note=inputMsg,warn=!!inputMsg;
   const noMic=inFrame?'This viewer blocks the microphone. Open the standalone page instead: dfogel89.github.io/fretboard':'This browser is not giving the page microphone access. Open the link directly in Chrome, Edge or Safari, not inside another app.';
   if(!note&&quiz){
@@ -608,7 +625,7 @@ function build(el,opts,on){
   opts.forEach(([v,l])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.dataset.v=v;b.onclick=()=>on(v);el.appendChild(b)});
 }
 function press(el,test){el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!!test(b.dataset.v))))}
-function change(fn){fn();save();ses.retry=[];resetArm=false;sync();next()}
+function change(fn){fn();save();ses.retry=[];ses.seq={pc:null,start:null};resetArm=false;sync();next()}
 function pathSteps(){
   const n=I().strings.length,N=I().frets,low=b=>n-1-b;
   const st=[
@@ -642,7 +659,7 @@ function renderPath(){
     b.type='button';
     b.innerHTML='<span class="t">'+esc(step.t)+'</span><span class="pct">'+pct+'%</span><span class="meter"><i style="width:'+pct+'%"></i></span>';
     b.onclick=()=>change(()=>{
-      S.drill='notes';S.pool=step.pool;S.range[S.inst]=step.r.slice();
+      S.pool=step.pool;S.range[S.inst]=step.r.slice();
       S.strings[S.inst]=I().strings.map((o,s)=>step.str?(step.str.includes(s)?1:0):1);
       view='quiz';
     });
@@ -667,18 +684,19 @@ function sync(){
   const r=S.range[S.inst],N=I().frets;
   press($('#chRange'),v=>v===r[0]+'-'+r[1]);
   $('#fMin').max=N;$('#fMax').max=N;$('#fMin').value=r[0];$('#fMax').value=r[1];
-  press($('#segPool'),v=>v===S.pool);press($('#segAcc'),v=>v===S.acc);press($('#chIv'),v=>S.ivs.includes(+v));
+  press($('#segPool'),v=>v===S.pool);press($('#segAcc'),v=>v===S.acc);press($('#chIv'),v=>+v===S.step);
   const notes=S.drill==='notes';
-  $('#rowPool').hidden=!notes;$('#rowIv').hidden=notes;$('#pathPanel').hidden=!notes;
-  $('#keyPick').hidden=S.pool!=='key';$('#accPick').hidden=notes&&S.pool!=='all';
+  $('#rowIv').hidden=notes;
+  $('#keyPick').hidden=S.pool!=='key';$('#accPick').hidden=S.pool!=='all'||(!notes&&(S.step===5||S.step===7));
   const sel=$('#selTonic'),names=SCALES[S.scale].minor?TON_MIN:TON_MAJ;
   sel.innerHTML=names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
   sel.value=S.tonic;$('#selScale').value=S.scale;
   $('#keyNotes').hidden=S.pool!=='key';
   if(S.pool==='key')$('#keyNotes').textContent='Notes in this key: '+keyInfo().list.join('  ');
-  $('#optString').hidden=!(notes&&S.mode==='find');$('#optOct').hidden=!(S.mode==='find'&&MIC_OK);
+  $('#optString').hidden=S.mode!=='find';$('#optOct').hidden=!(S.mode==='find'&&MIC_OK);
   $('#ckString').checked=S.nameString;$('#ckOct').checked=S.anyOct;$('#ckSound').checked=S.sound;
-  if(notes)renderPath();
+  if(!notes){const pv=(()=>{const pool=new Set(active().map(p=>midiAt(p)%12));let st={pc:null,start:null},o=[];if(!pool.size)return o;const fl=S.step===5?true:S.step===7?false:S.acc==='flat';for(let i=0;i<12;i++){st=seqAdvance(st,pool);o.push(noteName(st.pc,fl))}return o})();$('#seqHint').textContent=pv.length?'Order: '+pv.join('  ')+' …':''}
+  renderPath();
 }
 
 /* ---------- audio out ---------- */
@@ -908,11 +926,10 @@ build($('#segMode'),[['name','Name the note'],['find','Find the note']],v=>{
   if(v==='find'&&voiceOn)stopVoice();if(v==='name'&&micOn)stopMic();
   change(()=>{S.mode=v});
 });
-build($('#segDrill'),[['notes','Notes'],['intervals','Intervals']],v=>change(()=>{S.drill=v;view='quiz'}));
+build($('#segDrill'),[['notes','Adaptive order'],['intervals','Interval sequence']],v=>change(()=>{S.drill=v;view='quiz'}));
 build($('#segPool'),[['natural','Naturals'],['all','All 12'],['key','One key']],v=>change(()=>{S.pool=v}));
 build($('#segAcc'),[['sharp','Sharps'],['flat','Flats'],['mix','Both']],v=>change(()=>{S.acc=v}));
-build($('#chIv'),IV.slice(1).map((x,i)=>[i+1,x[0]]),v=>change(()=>{v=+v;const i=S.ivs.indexOf(v);if(i>=0){if(S.ivs.length>1)S.ivs.splice(i,1)}else S.ivs.push(v)}));
-$('#chIv').querySelectorAll('button').forEach(b=>{b.title=IV[+b.dataset.v][1]});
+build($('#chIv'),STEPS,v=>change(()=>{S.step=+v}));
 function rangeInput(){
   const N=I().frets;let a=parseInt($('#fMin').value,10),b=parseInt($('#fMax').value,10);
   if(isNaN(a))a=0;if(isNaN(b))b=N;
