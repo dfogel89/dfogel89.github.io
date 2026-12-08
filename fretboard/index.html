@@ -94,6 +94,10 @@ button{cursor:pointer}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 14px;font-weight:600}
 .btn:hover{border-color:var(--ink)}
 .btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.cta{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:700}
+.note.warn{color:var(--ink);border:1px solid var(--bad);border-radius:9px;padding:8px 12px;font-weight:600}
+.tuner .lvl{width:70px;height:8px;border-radius:4px;background:var(--line);overflow:hidden}
+.tuner .lvl i{display:block;height:100%;width:0;background:var(--good)}
 .btn.live{background:var(--bad);border-color:var(--bad);color:#fff}
 .btn.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:8px;vertical-align:1px}
 .note{color:var(--muted);font-size:13px;flex:1 1 260px}
@@ -157,19 +161,20 @@ kbd{font-family:inherit;font-size:12px;font-weight:700;border:1px solid var(--li
       </div>
     </div>
 
+    <div class="inputs">
+      <button class="btn" id="btnVoice" type="button">Answer by voice</button>
+      <button class="btn" id="btnMic" type="button">Listen to my instrument</button>
+      <div class="tuner" id="tuner" hidden><span>Input</span><div class="lvl"><i id="tnLvl"></i></div><span id="tnNote">–</span><div class="bar"><div class="needle" id="tnNeedle"></div></div></div>
+      <button class="btn" id="btnSkip" type="button">Show answer</button>
+      <button class="btn" id="btnMap" type="button">Progress map</button>
+      <span class="note" id="inNote"></span>
+    </div>
+
     <div class="boardwrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fretboard diagram"></svg></div>
 
     <div class="answers" id="answers"></div>
     <div class="feedback" id="fb" aria-live="polite"></div>
 
-    <div class="inputs">
-      <button class="btn" id="btnVoice" type="button">Answer by voice</button>
-      <button class="btn" id="btnMic" type="button">Listen to my instrument</button>
-      <div class="tuner" id="tuner" hidden><span id="tnNote">–</span><div class="bar"><div class="needle" id="tnNeedle"></div></div></div>
-      <button class="btn" id="btnSkip" type="button">Show answer</button>
-      <button class="btn" id="btnMap" type="button">Progress map</button>
-      <span class="note" id="inNote"></span>
-    </div>
   </section>
 
   <div class="lower">
@@ -573,24 +578,27 @@ function renderInputs(){
   const quiz=view==='quiz',nameM=S.mode==='name';
   const bv=$('#btnVoice'),bm=$('#btnMic');
   bv.hidden=!(quiz&&nameM&&voiceAvail());
-  bv.textContent=voiceOn?'Listening for your answer':'Answer by voice';
-  bv.className='btn'+(voiceOn?' live':'');
+  bv.textContent=voiceOn?'Listening. Click to stop':'Turn on the mic to answer by voice';
+  bv.className='btn'+(voiceOn?' live':' cta');
   bm.hidden=!(quiz&&!nameM&&MIC_OK);
-  bm.textContent=micOn?'Listening to your instrument':'Listen to my instrument';
-  bm.className='btn'+(micOn?' live':'');
+  bm.textContent=micOn?'Listening. Click to stop':'Turn on the mic to play your answer';
+  bm.className='btn'+(micOn?' live':' cta');
   $('#tuner').hidden=!micOn;
   $('#btnSkip').hidden=!quiz;
   $('#btnSkip').textContent=q&&q.done?'Next':'Show answer';
   $('#btnMap').textContent=quiz?'Progress map':'Back to practice';
   $('#btnMap').className='btn'+(quiz?'':' primary');
   $('#btnMap').hidden=S.drill!=='notes';
-  let note=inputMsg;
+  let note=inputMsg,warn=!!inputMsg;
+  const noMic=inFrame?'This viewer blocks the microphone. Open the standalone page instead: dfogel89.github.io/fretboard':'This browser is not giving the page microphone access. Open the link directly in Chrome, Edge or Safari, not inside another app.';
   if(!note&&quiz){
-    if(nameM&&!voiceAvail())note=MIC_OK?'Voice answers need Chrome, Edge or Safari. Buttons and keys work everywhere.':'Voice answers are not available in this viewer. Use the buttons or keys A–G.';
-    else if(!nameM&&!MIC_OK)note='This viewer blocks the microphone, so playing into it only works on the standalone page: dfogel89.github.io/fretboard';
-    else if(nameM&&voiceOn&&heardTxt)note='Heard: “'+heardTxt+'”';
+    if(nameM&&!voiceAvail()){note=MIC_OK?'Voice answers do not work in this browser (it has no speech recognition). Use Chrome or Edge on a computer, or Safari. Buttons and keys still work here.':noMic;warn=true}
+    else if(!nameM&&!MIC_OK){note=noMic;warn=true}
+    else if(nameM&&voiceOn)note=(heardTxt?'Heard: “'+heardTxt+'”':(srLive?'The mic is on. Say the note name.':'Waiting for the browser’s microphone prompt…'))+(SRC?'  ·  Status: '+(srEv||'starting')+' (run '+srRuns+')':'');
+    else if(nameM)note='The mic only turns on when you click the button; the browser then asks for permission.';
+    else if(!micOn)note='The mic only turns on when you click the button; the browser then asks for permission.';
   }
-  $('#inNote').textContent=note||'';
+  $('#inNote').textContent=note||'';$('#inNote').className='note'+(warn?' warn':'');
 }
 function render(){drawBoard();renderText();renderAnswers();renderInputs()}
 
@@ -704,7 +712,7 @@ try{
   else if(inFrame)MIC_OK=false;
 }catch(e){if(inFrame)MIC_OK=false}
 const SRC=MIC_OK?(window.SpeechRecognition||window.webkitSpeechRecognition):null;
-let dict=null,voiceBlocked=false,inputMsg='',heardTxt='';
+let dict=null,voiceBlocked=false,inputMsg='',heardTxt='',srLive=false,srEv='',srRuns=0;
 const voiceAvail=()=>!voiceBlocked&&!!(SRC||dict);
 
 /* ---------- voice answers ---------- */
@@ -782,14 +790,23 @@ function startSR(){
         heard(alts,r.isFinal,ep+':'+i);
       }
     };
+    const ev=t=>{srEv=t;renderInputs()};
+    rec.onstart=()=>{srLive=true;srRuns++;ev('engine started')};
+    rec.onaudiostart=()=>ev('mic open, waiting for sound');
+    rec.onsoundstart=()=>ev('sound detected');
+    rec.onspeechstart=()=>ev('speech detected, waiting for words');
+    rec.onspeechend=()=>ev('speech ended');
+    rec.onnomatch=()=>ev('heard speech but could not make out words');
     rec.onerror=e=>{
       if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;inputMsg='Microphone access was refused. Allow it in the browser’s site settings, then try again.'}
       else if(e.error==='network'){voiceOn=false;inputMsg='Speech recognition could not reach its service. Check the connection and try again.'}
       else if(e.error==='audio-capture'){voiceOn=false;inputMsg='No microphone was found.'}
+      else if(e.error==='no-speech'){heardTxt='';srEv='engine reported no speech, restarting'}
+      else if(e.error!=='aborted'){voiceOn=false;inputMsg='Speech recognition stopped ('+e.error+'). Try again.'}
       renderInputs();
     };
     rec.onend=()=>{if(voiceOn&&rec){const old=rec;rec=null;setTimeout(()=>{if(voiceOn&&!rec)startSR()},150);old.onend=null}else renderInputs()};
-    rec.start();voiceOn=true;
+    srLive=false;rec.start();voiceOn=true;
   }catch(e){voiceOn=false;inputMsg='Voice answers could not start in this browser.'}
 }
 function stopVoice(){
@@ -820,7 +837,7 @@ try{
       if(!d)return;dict=d;
       d.onPartial(({text})=>heard([text],false,'d'+dictUid));
       d.onFinal(({text})=>{heard([text],true,'d'+dictUid);dictUid++});
-      d.onState(({state})=>{if(state==='idle'&&voiceOn){voiceOn=false;renderInputs()}});
+      d.onState(({state})=>{srLive=state==='listening';if(state==='idle'&&voiceOn){voiceOn=false}renderInputs()});
       renderInputs();
     }).catch(()=>{});
   }
@@ -837,18 +854,23 @@ function yin(b,sr,fmin,fmax){
     run+=s;yb[t]=run?s*t/run:1;
     if(t>tmin&&yb[t-1]<0.15&&yb[t]>yb[t-1]){best=t-1;break}
   }
-  if(best<0)return 0;
+  if(best<0){
+    let m=tmin+1;for(let t=tmin+1;t<tmax;t++)if(yb[t]<yb[m])m=t;
+    if(yb[m]>0.3||m<=tmin+1)return 0;best=m;
+  }
   const a=yb[best-1],c=yb[best+1],d=a-2*yb[best]+c;
   return sr/(best+(d?(a-c)/(2*d):0));
 }
+const GATE=0.0015;
 function tick(){
   if(!an)return;
   an.getFloatTimeDomainData(buf);
   let e=0;for(let i=0;i<buf.length;i++)e+=buf[i]*buf[i];
   const rms=Math.sqrt(e/buf.length);
-  const f=rms<0.006?0:yin(buf,AC.sampleRate,S.inst==='bass'?36:70,1400);
+  $('#tnLvl').style.width=Math.min(100,Math.round(Math.sqrt(rms)*260))+'%';
+  const f=rms<GATE?0:yin(buf,AC.sampleRate,S.inst==='bass'?36:70,1400);
   if(!f){
-    if(rms<0.006){ignoreN=null;lastN=null}
+    if(rms<GATE){ignoreN=null;lastN=null}
     stable=0;$('#tnNote').textContent='–';$('#tnNeedle').style.left='50%';return;
   }
   const mf=69+12*Math.log2(f/440),n=Math.round(mf),cents=(mf-n)*100;
