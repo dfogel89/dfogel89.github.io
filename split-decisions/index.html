@@ -13,6 +13,7 @@
   --paper:#dfe1e6; --cell:#fbfbfd; --ink:#15161a; --muted:#5a5e69;
   --word:#bfe6f7; --active:#ffd91a; --on-active:#15161a;
   --accent:#c4186e; --err:#c62828; --panel:#f1f2f5; --key:#fbfbfd;
+  --w1:#c4186e; --w2:#0b6fb8; --on-w:#ffffff;
   --display:"Alfa Slab One","Rockwell","Georgia",serif;
   --body:"Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;
 }
@@ -22,6 +23,7 @@
     --paper:#15171c; --cell:#2a2e38; --ink:#eceef3; --muted:#a2a7b4;
     --word:#1d5269; --active:#e0b900; --on-active:#15161a;
     --accent:#ff6bb0; --err:#ff6b6b; --panel:#1e2128; --key:#333845;
+    --w1:#ff6bb0; --w2:#5cc0ff; --on-w:#15161a;
   }
 }
 :root[data-theme="dark"]{
@@ -29,6 +31,7 @@
   --paper:#15171c; --cell:#2a2e38; --ink:#eceef3; --muted:#a2a7b4;
   --word:#1d5269; --active:#e0b900; --on-active:#15161a;
   --accent:#ff6bb0; --err:#ff6b6b; --panel:#1e2128; --key:#333845;
+    --w1:#ff6bb0; --w2:#5cc0ff; --on-w:#15161a;
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -53,7 +56,7 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
 .cell{width:calc(var(--s) + 1.5px);height:calc(var(--s) + 1.5px);background:var(--cell);border:1.5px solid var(--ink);border-radius:0;
   font-weight:800;font-size:calc(var(--s)*.58);line-height:1;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
 .cell.inword{background:var(--word)}
-.cell.cur{background:var(--active);color:var(--on-active);z-index:1}
+.cell.cur{background:var(--active);color:var(--on-active)}
 .cell.err{color:var(--err);text-decoration:line-through;text-decoration-thickness:2px}
 .cell.cur.err{color:var(--err)}
 .pair{z-index:2;background:var(--cell);border:1.5px solid var(--ink);border-radius:50%;overflow:hidden;
@@ -69,15 +72,24 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
 .pair::before{left:calc(50% - .5px);top:0;bottom:0;width:1px}
 .pair::after{top:calc(50% - .5px);left:0;right:0;height:1px}
 .pair.inword{background:var(--word)}
-.pair.inword.split-h span:nth-child(-n+2),.pair.inword.split-v span:nth-child(odd){color:var(--accent)}
+.pair.inword span{color:var(--on-w)}
+.pair.inword.split-h span:nth-child(-n+2),.pair.inword.split-v span:nth-child(odd){background:var(--w1)}
+.pair.inword.split-h span:nth-child(n+3),.pair.inword.split-v span:nth-child(even){background:var(--w2)}
+#ring{position:absolute;z-index:1;pointer-events:none;border:3px solid var(--ink);border-radius:5px;
+  left:calc(var(--s)*var(--c) - 3px);top:calc(var(--s)*var(--r) - 3px);
+  width:calc(var(--s)*var(--w) + 7.5px);height:calc(var(--s)*var(--h) + 7.5px)}
 
 #clue{display:flex;align-items:center;gap:6px;padding:6px 8px;border-top:2px solid var(--ink);background:var(--panel)}
 .nav{flex:none;width:34px;height:44px;border:1.5px solid var(--ink);background:var(--cell);border-radius:8px;font-size:20px;font-weight:800;cursor:pointer;line-height:1}
-#words{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;align-items:center;overflow-x:auto}
+#words{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px;align-items:center;overflow-x:auto}
 .wrow{display:flex;gap:3px}
 .slot{width:24px;height:24px;border:0;border-bottom:2px solid var(--muted);background:none;padding:0;font-weight:800;font-size:17px;line-height:22px;text-align:center;text-transform:uppercase;cursor:pointer}
 .slot.fixed{border-bottom-color:transparent;cursor:default}
-.wrow:first-child .slot.fixed{color:var(--accent)}
+.wrow.w1 .slot.fixed{background:var(--w1);color:var(--on-w)}
+.wrow.w2 .slot.fixed{background:var(--w2);color:var(--on-w)}
+.slot.fixed.first{border-radius:5px 0 0 5px;margin-right:-3px}.slot.fixed.second{border-radius:0 5px 5px 0}
+#cap{font-size:12px;font-weight:600;color:var(--muted);text-align:center;line-height:1.25}
+#cap b{color:var(--ink)}
 .slot.cur{background:var(--active);color:var(--on-active);border-bottom-color:var(--ink)}
 @media (max-width:360px){.slot{width:20px;font-size:15px}}
 
@@ -124,7 +136,8 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
   <div class="sheet">
     <h2 id="helpTitle">How to play</h2>
     <p>The only clues are the letter pairs in the ovals. Each answer, across or down, is two words that share every letter you enter in the empty squares and differ only in the oval.</p>
-    <p>Across, the top pair belongs to one word and the bottom pair to the other. Down, it is the left pair and the right pair. Example: S, IN over CR, E, W gives SINEW and SCREW.</p>
+    <p>An oval takes up two letter positions, and each word uses both letters of its own pair. Across, the top pair belongs to one word and the bottom pair to the other. Down, it is the left pair and the right pair. Example: one square, an oval with IN over CR, then two squares is a pair of five-letter words. Entering S, E, W gives S-IN-EW and S-CR-EW.</p>
+    <p>Tap any square or oval: the black outline shows the full length of that answer, and the two coloured halves of the oval match the two words spelled out above the keyboard.</p>
     <p>Some ovals allow several answers, but only one fits all the crossings. Tap a square twice to switch between across and down.</p>
     <button class="chip" id="closeHelp">Close</button>
   </div>
@@ -152,6 +165,7 @@ const W = [
 const KEY='split-decisions-piscop-v1';
 const cells=new Map(), words=[], $=id=>document.getElementById(id);
 const board=$('board'), scroller=$('scroller');
+const ring=document.createElement('div'); ring.id='ring'; board.appendChild(ring);
 
 W.forEach(([d,r,c,a,b],i)=>{
   let p=0; while(a[p]===b[p])p++;
@@ -258,12 +272,19 @@ function render(scroll){
   }
   for(const x of words)x.el.classList.toggle('inword',x===w);
   $('count').textContent=n+' of '+cells.size+' squares';
+  const L=w.a.length;
+  ring.style.setProperty('--r',w.r); ring.style.setProperty('--c',w.c);
+  ring.style.setProperty('--w',w.d==='a'?L:1); ring.style.setProperty('--h',w.d==='d'?L:1);
   const box=$('words'); box.textContent='';
+  const cap=document.createElement('div'); cap.id='cap';
+  cap.innerHTML='<b>Two '+L+'-letter words, '+(w.d==='a'?'across':'down')+'.</b> You fill '+(L-2)+' shared letters; each word uses both letters of its own pair.';
+  box.appendChild(cap);
   for(const which of ['a','b']){
-    const row=document.createElement('div'); row.className='wrow';
+    const row=document.createElement('div'); row.className='wrow '+(which==='a'?'w1':'w2');
+    let seen=0;
     for(const s of w.slots){
       const b=document.createElement(s.fixed?'span':'button');
-      b.className='slot'+(s.fixed?' fixed':'')+(s.key===cur?' cur':'');
+      b.className='slot'+(s.fixed?' fixed '+(seen++?'second':'first'):'')+(s.key===cur?' cur':'');
       b.textContent=s.fixed?s[which]:(fill[s.key]||'');
       if(!s.fixed)b.addEventListener('click',()=>{cur=s.key;render(true)});
       row.appendChild(b);
