@@ -164,7 +164,7 @@ kbd{font-family:inherit;font-size:12px;font-weight:700;border:1px solid var(--li
     <div class="inputs">
       <button class="btn" id="btnVoice" type="button">Answer by voice</button>
       <button class="btn" id="btnMic" type="button">Listen to my instrument</button>
-      <div class="tuner" id="tuner" hidden><span>Input</span><div class="lvl"><i id="tnLvl"></i></div><span id="tnNote">–</span><div class="bar"><div class="needle" id="tnNeedle"></div></div></div>
+      <div class="tuner" id="tuner" hidden><span>Input</span><div class="lvl"><i id="tnLvl"></i></div><span id="tnNote">–</span><span>Hold</span><div class="lvl"><i id="tnHold" style="background:var(--accent)"></i></div><div class="bar"><div class="needle" id="tnNeedle"></div></div></div>
       <button class="btn" id="btnSkip" type="button">Show answer</button>
       <button class="btn" id="btnMap" type="button">Progress map</button>
       <span class="note" id="inNote"></span>
@@ -207,6 +207,7 @@ kbd{font-family:inherit;font-size:12px;font-weight:700;border:1px solid var(--li
         <div class="row" id="rowIv"><span class="lab">Each note is the last one moved up by</span><div class="chips" id="chIv"></div><div class="hint" id="seqHint"></div></div>
         <div class="row"><span class="lab">Options</span>
           <label class="check" id="optString"><input type="checkbox" id="ckString"><span>Name the string to find it on. Off: any string in the focus area counts.</span></label>
+          <label class="check" id="optHold"><input type="range" id="rgHold" min="200" max="1200" step="100" style="width:110px;margin-top:2px"><span>With the mic, a note must ring for <b id="holdVal"></b> s before it counts. Raise it if room noise sets it off.</span></label>
           <label class="check" id="optOct"><input type="checkbox" id="ckOct"><span>With the mic, accept the right note in any octave.</span></label>
           <label class="check"><input type="checkbox" id="ckSound"><span>Play the note's sound when it is revealed or clicked.</span></label>
         </div>
@@ -261,7 +262,7 @@ const DEF={inst:'guitar',mode:'name',drill:'notes',
   strings:{guitar:[1,1,1,1,1,1],bass:[1,1,1,1]},
   range:{guitar:[0,12],bass:[0,12]},
   pool:'natural',tonic:7,scale:'major',acc:'mix',
-  step:5,nameString:true,anyOct:false,sound:true,
+  step:5,nameString:true,anyOct:false,hold:500,sound:true,
   stats:{guitar:{},bass:{}}};
 function load(){
   let s={};
@@ -270,6 +271,7 @@ function load(){
   for(const k of ['strings','range','stats']) o[k]=Object.assign({},JSON.parse(JSON.stringify(DEF[k])),s[k]||{});
   if(!INST[o.inst])o.inst='guitar';
   if(![5,7,1,2,3,4].includes(o.step))o.step=5;
+  if(!(o.hold>=200&&o.hold<=1200))o.hold=500;
   return o;
 }
 function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
@@ -693,7 +695,7 @@ function sync(){
   sel.value=S.tonic;$('#selScale').value=S.scale;
   $('#keyNotes').hidden=S.pool!=='key';
   if(S.pool==='key')$('#keyNotes').textContent='Notes in this key: '+keyInfo().list.join('  ');
-  $('#optString').hidden=S.mode!=='find';$('#optOct').hidden=!(S.mode==='find'&&MIC_OK);
+  $('#optString').hidden=S.mode!=='find';$('#optOct').hidden=!(S.mode==='find'&&MIC_OK);$('#optHold').hidden=$('#optOct').hidden;$('#rgHold').value=S.hold;$('#holdVal').textContent=(S.hold/1000).toFixed(1);
   $('#ckString').checked=S.nameString;$('#ckOct').checked=S.anyOct;$('#ckSound').checked=S.sound;
   if(!notes){const pv=(()=>{const pool=new Set(active().map(p=>midiAt(p)%12));let st={pc:null,start:null},o=[];if(!pool.size)return o;const fl=S.step===5?true:S.step===7?false:S.acc==='flat';for(let i=0;i<12;i++){st=seqAdvance(st,pool);o.push(noteName(st.pc,fl))}return o})();$('#seqHint').textContent=pv.length?'Order: '+pv.join('  ')+' …':''}
   renderPath();
@@ -862,7 +864,7 @@ try{
 }catch(e){}
 
 /* ---------- pitch detection (YIN) ---------- */
-let micOn=false,stream=null,srcNode=null,an=null,buf=null,micT=null,yb=new Float32Array(4096),lastN=null,stable=0,ignoreN=null;
+let micOn=false,stream=null,srcNode=null,an=null,buf=null,micT=null,yb=new Float32Array(4096),lastN=null,stable=0,ignoreN=null,yinD=1,floorR=0,miss=0;
 function yin(b,sr,fmin,fmax){
   const W=b.length>>1,tmax=Math.min(W-2,Math.floor(sr/fmin)),tmin=Math.max(2,Math.floor(sr/fmax));
   let run=0,best=-1;yb[0]=1;
@@ -876,26 +878,42 @@ function yin(b,sr,fmin,fmax){
     let m=tmin+1;for(let t=tmin+1;t<tmax;t++)if(yb[t]<yb[m])m=t;
     if(yb[m]>0.3||m<=tmin+1)return 0;best=m;
   }
+  yinD=yb[best];
   const a=yb[best-1],c=yb[best+1],d=a-2*yb[best]+c;
   return sr/(best+(d?(a-c)/(2*d):0));
 }
-const GATE=0.0015;
+const GATE=0.003;
+// A frame only counts as a played note when it is clearly pitched, well above the room's
+// noise floor, in tune, and inside the instrument's range. The same note must then be
+// held for S.hold ms before it is taken as an answer.
 function tick(){
   if(!an)return;
   an.getFloatTimeDomainData(buf);
   let e=0;for(let i=0;i<buf.length;i++)e+=buf[i]*buf[i];
   const rms=Math.sqrt(e/buf.length);
   $('#tnLvl').style.width=Math.min(100,Math.round(Math.sqrt(rms)*260))+'%';
-  const f=rms<GATE?0:yin(buf,AC.sampleRate,S.inst==='bass'?36:70,1400);
-  if(!f){
-    if(rms<GATE){ignoreN=null;lastN=null}
-    stable=0;$('#tnNote').textContent='–';$('#tnNeedle').style.left='50%';return;
+  const loud=rms>Math.max(GATE,floorR*2.5);
+  const f=loud?yin(buf,AC.sampleRate,S.inst==='bass'?36:70,1400):0;
+  let n=null,cents=0;
+  if(f){
+    const mf=69+12*Math.log2(f/440);n=Math.round(mf);cents=(mf-n)*100;
+    const lo=Math.min.apply(null,I().strings),hi=Math.max.apply(null,I().strings)+I().frets;
+    if(yinD>0.1||Math.abs(cents)>40||n<lo-1||n>hi+1)n=null;
   }
-  const mf=69+12*Math.log2(f/440),n=Math.round(mf),cents=(mf-n)*100;
+  if(n==null){
+    // the floor drops at once to any quieter level and creeps up slowly under steady unpitched sound
+    floorR=(!floorR||rms<floorR)?rms:Math.min(0.05,floorR*1.01);
+    if(!loud)ignoreN=null;
+    if(++miss>2){stable=0;lastN=null;$('#tnNote').textContent='–';$('#tnNeedle').style.left='50%';$('#tnHold').style.width='0%'}
+    return;
+  }
+  miss=0;
   $('#tnNote').textContent=SH[((n%12)+12)%12]+(Math.floor(n/12)-1);
   $('#tnNeedle').style.left=(50+cents)+'%';
   if(n===lastN)stable++;else{lastN=n;stable=1}
-  if(stable===3&&n!==ignoreN){ignoreN=n;heardPitch(n)}
+  const need=Math.max(2,Math.round((S.hold||500)/60));
+  $('#tnHold').style.width=(n===ignoreN?100:Math.min(100,Math.round(100*stable/need)))+'%';
+  if(stable===need&&n!==ignoreN){ignoreN=n;heardPitch(n)}
 }
 function stopMic(){
   micOn=false;clearInterval(micT);
@@ -911,7 +929,9 @@ $('#btnMic').onclick=async()=>{
     stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
     if(!AC)throw new Error('no audio');
     await AC.resume();
-    srcNode=AC.createMediaStreamSource(stream);an=AC.createAnalyser();an.fftSize=4096;srcNode.connect(an);
+    srcNode=AC.createMediaStreamSource(stream);an=AC.createAnalyser();an.fftSize=4096;
+    const hp=AC.createBiquadFilter(),lp=AC.createBiquadFilter();hp.type='highpass';hp.frequency.value=30;lp.type='lowpass';lp.frequency.value=1800;
+    srcNode.connect(hp);hp.connect(lp);lp.connect(an);floorR=0;miss=0;
     buf=new Float32Array(an.fftSize);if(yb.length<an.fftSize)yb=new Float32Array(an.fftSize);
     micOn=true;lastN=null;stable=0;ignoreN=null;micT=setInterval(tick,60);
   }catch(e){
@@ -940,6 +960,7 @@ $('#fMin').onchange=rangeInput;$('#fMax').onchange=rangeInput;
 $('#selTonic').onchange=e=>change(()=>{S.tonic=+e.target.value});
 $('#selScale').onchange=e=>change(()=>{S.scale=e.target.value});
 $('#ckString').onchange=e=>change(()=>{S.nameString=e.target.checked});
+$('#rgHold').oninput=e=>{S.hold=+e.target.value;$('#holdVal').textContent=(S.hold/1000).toFixed(1);save()};
 $('#ckOct').onchange=e=>{S.anyOct=e.target.checked;save()};
 $('#ckSound').onchange=e=>{S.sound=e.target.checked;save()};
 $('#btnSkip').onclick=skip;
