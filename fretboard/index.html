@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fretwise</title>
+<meta name="claude:search" content="Fretwise is a fretboard trainer for guitar (22 frets) and bass (21 frets). You name a marked note by voice, keyboard or button, or find a named note by playing it into the microphone or clicking the neck. Drills can be limited to strings, fret ranges, keys and intervals, and a progress map shows which positions are weak. Also known as a fretboard note quiz or neck memorization tool.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: the neck is the page. A gig-poster note prompt sits on top of an ebony board; all settings live below it. */
+:root{
+  --bg:#eceef2; --surface:#ffffff; --ink:#12161d; --muted:#586172; --line:#d3d8e0;
+  --accent:#f2aa1f; --accent-ink:#1c1404; --good:#178f58; --bad:#cf3f38;
+  --board:#1c1613; --fret:#b8b1a3; --inlay:#e8e2d4; --string:#d9d3c5; --nut:#efe9db;
+  --display:"Big Shoulders Display","Arial Narrow",Impact,sans-serif;
+  --body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e1115; --surface:#171b21; --ink:#eceef2; --muted:#98a1af; --line:#2b313b;
+    --accent:#f5b638; --accent-ink:#1c1404; --good:#35b97a; --bad:#ef6a62;
+    --board:#241c18; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e1115; --surface:#171b21; --ink:#eceef2; --muted:#98a1af; --line:#2b313b;
+  --accent:#f5b638; --accent-ink:#1c1404; --good:#35b97a; --bad:#ef6a62;
+  --board:#241c18; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+.wrap{max-width:1120px;margin:0 auto;padding:20px 16px 56px;display:flex;flex-direction:column;gap:18px}
+button,select,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+
+.top{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px 24px;justify-content:space-between}
+.brand h1{font-family:var(--display);font-weight:900;font-size:40px;line-height:.9;margin:0;letter-spacing:.01em;text-transform:uppercase}
+.brand p{margin:4px 0 0;color:var(--muted)}
+.switches{display:flex;flex-wrap:wrap;gap:8px}
+
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;background:var(--surface);padding:3px;gap:2px;flex-wrap:wrap}
+.seg button{border:0;background:transparent;padding:6px 12px;border-radius:6px;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{border:1px solid var(--line);background:var(--surface);padding:5px 11px;border-radius:999px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chips.plain button{border-style:dashed}
+
+.stage{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.console{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between;align-items:flex-end}
+.prompt{min-width:0}
+.eyebrow{font-weight:700;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.big{font-family:var(--display);font-weight:900;font-size:clamp(72px,13vw,128px);line-height:.86;margin:4px 0 2px;letter-spacing:.005em}
+.big.good{color:var(--good)} .big.bad{color:var(--bad)}
+.sub{font-size:17px;font-weight:500}
+.stats{display:flex;gap:22px;flex-wrap:wrap}
+.stat b{display:block;font-family:var(--display);font-size:32px;line-height:1;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;font-weight:600}
+
+.boardwrap{overflow-x:auto;border-radius:10px;-webkit-overflow-scrolling:touch}
+#board{display:block;width:100%;min-width:860px;height:auto;user-select:none;-webkit-user-select:none}
+#board text{font-family:var(--body)}
+#board .cell{fill:transparent}
+#board.clicky .cell{cursor:pointer}
+#board.clicky .cell:hover{fill:rgba(255,255,255,.13)}
+#board .dim{fill:var(--surface);opacity:.68;pointer-events:none}
+#board .mark{pointer-events:none}
+#board .num{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+#board .num.m{fill:var(--ink);font-weight:700}
+#board .sname{fill:var(--muted);font-size:13px;font-weight:700}
+@media (prefers-reduced-motion:no-preference){
+  #board .pop{animation:pop .22s ease-out}
+  @keyframes pop{from{transform:scale(.55)}to{transform:scale(1)}}
+}
+#board .pop{transform-box:fill-box;transform-origin:center}
+
+.answers{display:flex;flex-wrap:wrap;gap:6px}
+.answers button{border:1px solid var(--line);background:var(--bg);border-radius:9px;min-width:54px;padding:8px 10px;font-weight:700;font-size:17px;line-height:1.1}
+.answers button small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.answers button:hover{border-color:var(--ink)}
+.answers button.good{background:var(--good);border-color:var(--good);color:#fff}
+.answers button.bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.answers button.good small,.answers button.bad small{color:#fff}
+.hint{color:var(--muted);margin:0}
+.feedback{min-height:24px;font-weight:600}
+.feedback.good{color:var(--good)} .feedback.bad{color:var(--bad)}
+.inputs{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:9px;padding:8px 14px;font-weight:600}
+.btn:hover{border-color:var(--ink)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.live{background:var(--bad);border-color:var(--bad);color:#fff}
+.btn.live::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:8px;vertical-align:1px}
+.note{color:var(--muted);font-size:13px;flex:1 1 260px}
+.tuner{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;font-weight:700}
+.tuner .bar{position:relative;width:120px;height:8px;border-radius:4px;background:var(--line)}
+.tuner .bar::after{content:"";position:absolute;left:50%;top:-3px;width:1px;height:14px;background:var(--muted)}
+.tuner .needle{position:absolute;top:-3px;width:4px;height:14px;border-radius:2px;background:var(--accent);left:50%;transform:translateX(-50%)}
+
+.lower{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:18px;align-items:start}
+@media (max-width:820px){.lower{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;min-width:0}
+.panel h2{font-family:var(--display);font-weight:700;text-transform:uppercase;font-size:24px;letter-spacing:.03em;margin:0 0 4px}
+.panel>p{margin:0 0 14px;color:var(--muted)}
+.rows{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-direction:column;gap:6px}
+.row>.lab{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.inline{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+input[type=number],select{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+input[type=number]{width:64px}
+.check{display:flex;gap:8px;align-items:flex-start}
+.check input{margin-top:3px;accent-color:var(--accent)}
+.path{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;counter-reset:step}
+.path button{width:100%;text-align:left;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;counter-increment:step}
+.path button::before{content:counter(step);font-family:var(--display);font-size:22px;font-weight:700;color:var(--muted);grid-row:span 2;min-width:20px}
+.path button:hover{border-color:var(--ink)}
+.path .t{font-weight:600}
+.path .pct{font-variant-numeric:tabular-nums;font-weight:700;font-size:13px}
+.path .meter{grid-column:2/4;height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.path .meter i{display:block;height:100%;background:var(--good)}
+.tips{margin:0;padding-left:18px;color:var(--muted);max-width:68ch}
+.tips li+li{margin-top:4px}
+kbd{font-family:inherit;font-size:12px;font-weight:700;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 5px;background:var(--bg);color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>Fretwise</h1>
+      <p>Learn every note on the neck, in both directions.</p>
+    </div>
+    <div class="switches">
+      <div class="seg" id="segInst" role="group" aria-label="Instrument"></div>
+      <div class="seg" id="segMode" role="group" aria-label="Direction"></div>
+      <div class="seg" id="segDrill" role="group" aria-label="Drill"></div>
+    </div>
+  </header>
+
+  <section class="stage" aria-label="Practice">
+    <div class="console">
+      <div class="prompt">
+        <div class="eyebrow" id="pEye"></div>
+        <div class="big" id="pBig"></div>
+        <div class="sub" id="pSub"></div>
+      </div>
+      <div class="stats" aria-label="This session">
+        <div class="stat"><b id="stStreak">0</b><span>Streak</span></div>
+        <div class="stat"><b id="stAcc">–</b><span>First-try</span></div>
+        <div class="stat"><b id="stTime">–</b><span>Avg time</span></div>
+        <div class="stat"><b id="stCount">0</b><span>Answered</span></div>
+      </div>
+    </div>
+
+    <div class="boardwrap"><svg id="board" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fretboard diagram"></svg></div>
+
+    <div class="answers" id="answers"></div>
+    <div class="feedback" id="fb" aria-live="polite"></div>
+
+    <div class="inputs">
+      <button class="btn" id="btnVoice" type="button">Answer by voice</button>
+      <button class="btn" id="btnMic" type="button">Listen to my instrument</button>
+      <div class="tuner" id="tuner" hidden><span id="tnNote">–</span><div class="bar"><div class="needle" id="tnNeedle"></div></div></div>
+      <button class="btn" id="btnSkip" type="button">Show answer</button>
+      <button class="btn" id="btnMap" type="button">Progress map</button>
+      <span class="note" id="inNote"></span>
+    </div>
+  </section>
+
+  <div class="lower">
+    <section class="panel" aria-label="Focus">
+      <h2>Focus</h2>
+      <p>Narrow the drill to the part of the neck you are working on. Positions you miss or answer slowly come back more often.</p>
+      <div class="rows">
+        <div class="row"><span class="lab">Strings</span><div class="chips" id="chStrings"></div></div>
+        <div class="row"><span class="lab">Frets</span>
+          <div class="inline">
+            <label for="fMin">From</label><input type="number" id="fMin" min="0" inputmode="numeric">
+            <label for="fMax">to</label><input type="number" id="fMax" min="0" inputmode="numeric">
+            <div class="chips plain" id="chRange"></div>
+          </div>
+        </div>
+        <div class="row" id="rowPool"><span class="lab">Notes</span>
+          <div class="inline">
+            <div class="seg" id="segPool" role="group" aria-label="Note set"></div>
+            <span class="inline" id="keyPick">
+              <label for="selTonic">Key of</label><select id="selTonic"></select>
+              <select id="selScale" aria-label="Scale type">
+                <option value="major">major</option><option value="minor">natural minor</option>
+                <option value="majpent">major pentatonic</option><option value="minpent">minor pentatonic</option>
+              </select>
+            </span>
+            <span class="inline" id="accPick"><span>Spell as</span><div class="seg" id="segAcc" role="group" aria-label="Accidentals"></div></span>
+          </div>
+          <div id="keyNotes" class="hint"></div>
+        </div>
+        <div class="row" id="rowIv"><span class="lab">Intervals (above the root)</span><div class="chips" id="chIv"></div></div>
+        <div class="row"><span class="lab">Options</span>
+          <label class="check" id="optString"><input type="checkbox" id="ckString"><span>Name the string to find it on. Off: any string in the focus area counts.</span></label>
+          <label class="check" id="optOct"><input type="checkbox" id="ckOct"><span>With the mic, accept the right note in any octave.</span></label>
+          <label class="check"><input type="checkbox" id="ckSound"><span>Play the note's sound when it is revealed or clicked.</span></label>
+        </div>
+      </div>
+    </section>
+
+    <div class="rows">
+      <section class="panel" id="pathPanel" aria-label="Suggested path">
+        <h2>Suggested path</h2>
+        <p>Each step sets the focus for you. The bar is your mastery of that step in the current direction.</p>
+        <ol class="path" id="path"></ol>
+      </section>
+      <section class="panel" aria-label="How to use it">
+        <h2>How to use it</h2>
+        <ul class="tips">
+          <li>Do each step both ways: name the note, then find it.</li>
+          <li>Voice: say the letter, then “sharp” or “flat”. “Charlie” or “Delta” style words work too, and help when letters get misheard.</li>
+          <li>Keyboard: <kbd>A</kbd>–<kbd>G</kbd> answers, <kbd>Shift</kbd> adds a sharp, <kbd>Space</kbd> shows the answer or moves on.</li>
+          <li>Short daily sessions beat long ones. Move on when a step passes 85%.</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+const $=s=>document.querySelector(s);
+const LS='fretwise.v1';
+const NAT=[0,2,4,5,7,9,11];
+const SH=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+const FL=['C','D♭','D','E♭','E','F','G♭','G','A♭','A','B♭','B'];
+const IV=[null,['m2','Minor 2nd'],['M2','Major 2nd'],['m3','Minor 3rd'],['M3','Major 3rd'],['P4','Perfect 4th'],['TT','Tritone'],['P5','Perfect 5th'],['m6','Minor 6th'],['M6','Major 6th'],['m7','Minor 7th'],['M7','Major 7th'],['P8','Octave']];
+const INST={
+  guitar:{name:'Guitar',frets:22,strings:[64,59,55,50,45,40]},
+  bass:{name:'Bass',frets:21,strings:[43,38,33,28]}
+};
+const SCALES={
+  major:{st:[0,2,4,5,7,9,11],deg:[0,1,2,3,4,5,6],minor:false},
+  minor:{st:[0,2,3,5,7,8,10],deg:[0,1,2,3,4,5,6],minor:true},
+  majpent:{st:[0,2,4,7,9],deg:[0,1,2,4,5],minor:false},
+  minpent:{st:[0,3,5,7,10],deg:[0,2,3,4,6],minor:true}
+};
+const TON_MAJ=['C','D♭','D','E♭','E','F','F♯','G','A♭','A','B♭','B'];
+const TON_MIN=['C','C♯','D','E♭','E','F','F♯','G','G♯','A','B♭','B'];
+const INLAYS=[3,5,7,9,12,15,17,19,21];
+
+/* ---------- state ---------- */
+const DEF={inst:'guitar',mode:'name',drill:'notes',
+  strings:{guitar:[1,1,1,1,1,1],bass:[1,1,1,1]},
+  range:{guitar:[0,12],bass:[0,12]},
+  pool:'natural',tonic:7,scale:'major',acc:'mix',
+  ivs:[3,4,5,7,12],nameString:true,anyOct:false,sound:true,
+  stats:{guitar:{},bass:{}}};
+function load(){
+  let s={};
+  try{s=JSON.parse(localStorage.getItem(LS))||{}}catch(e){}
+  const o=Object.assign({},JSON.parse(JSON.stringify(DEF)),s);
+  for(const k of ['strings','range','stats']) o[k]=Object.assign({},JSON.parse(JSON.stringify(DEF[k])),s[k]||{});
+  if(!INST[o.inst])o.inst='guitar';
+  return o;
+}
+function save(){try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}}
+let S=load();
+const ses={total:0,correct:0,streak:0,ms:[],retry:[],lastKey:null};
+let q=null,nextT=null,view='quiz',fb={cls:'',text:''},resetArm=false;
+
+const I=()=>INST[S.inst];
+const midiAt=p=>I().strings[p.s]+p.f;
+const stats=()=>S.stats[S.inst];
+const rand=n=>Math.floor(Math.random()*n);
+const ord=n=>n+(n%10===1&&n!==11?'st':n%10===2&&n!==12?'nd':n%10===3&&n!==13?'rd':'th');
+function stringName(s){
+  const n=SH[I().strings[s]%12];
+  if(S.inst==='guitar'&&n==='E')return s===0?'high E':'low E';
+  return n;
+}
+const fretName=f=>f===0?'open':ord(f)+' fret';
+function keyInfo(){
+  const sc=SCALES[S.scale],tn=(sc.minor?TON_MIN:TON_MAJ)[S.tonic],L='CDEFGAB'.indexOf(tn[0]);
+  const names={},list=[];
+  sc.st.forEach((st,i)=>{
+    const li=(L+sc.deg[i])%7,pc=(S.tonic+st)%12,d=((pc-NAT[li]+18)%12)-6;
+    const nm='CDEFGAB'[li]+(d===1?'♯':d===-1?'♭':d===2?'𝄪':d===-2?'𝄫':'');
+    names[pc]=nm;list.push(nm);
+  });
+  return {names,list,pcs:new Set(Object.keys(names).map(Number))};
+}
+function poolSet(){
+  if(S.pool==='natural')return new Set(NAT);
+  if(S.pool==='key')return keyInfo().pcs;
+  return new Set([0,1,2,3,4,5,6,7,8,9,10,11]);
+}
+function noteName(pc,flat){
+  if(S.pool==='key'&&S.drill==='notes'){const k=keyInfo().names[pc];if(k)return k}
+  if(NAT.includes(pc))return SH[pc];
+  if(flat===undefined)flat=S.acc==='flat';
+  return (flat?FL:SH)[pc];
+}
+const bothNames=pc=>NAT.includes(pc)?SH[pc]:SH[pc]+' / '+FL[pc];
+const nkey=p=>(S.mode==='name'?'n':'f')+p.s+'.'+p.f;
+const ikey=semis=>(S.mode==='name'?'n':'f')+'i'+semis;
+
+function region(){
+  const out=[],[a,b]=S.range[S.inst];
+  I().strings.forEach((o,s)=>{if(!S.strings[S.inst][s])return;for(let f=a;f<=b;f++)out.push({s,f})});
+  return out;
+}
+function active(){const pool=poolSet();return region().filter(p=>pool.has(midiAt(p)%12))}
+
+/* ---------- picking ---------- */
+function wpick(items,keyf){
+  const st=stats();let tot=0;
+  const w=items.map(it=>{
+    const k=keyf(it),r=st[k];
+    let x=!r?2:0.35+3*(1-r.score);
+    if(k===ses.lastKey&&items.length>1)x=0;
+    tot+=x;return x;
+  });
+  let r=Math.random()*tot;
+  for(let i=0;i<items.length;i++){r-=w[i];if(r<=0&&w[i]>0)return items[i]}
+  return items[items.length-1];
+}
+function next(){
+  clearTimeout(nextT);clearTimeout(vt);
+  fb={cls:'',text:''};q=null;
+  if(S.drill==='notes'){
+    const act=active();
+    if(act.length){
+      let p=null;
+      const i=ses.retry.findIndex(r=>r.due<=ses.total&&r.mode===S.mode&&r.inst===S.inst&&nkey(r)!==ses.lastKey&&act.some(a=>a.s===r.s&&a.f===r.f));
+      if(i>=0)p=ses.retry.splice(i,1)[0];else p=wpick(act,nkey);
+      const midi=midiAt(p),pc=midi%12;
+      q={type:'note',s:p.s,f:p.f,midi,pc,flat:S.acc==='flat'||(S.acc==='mix'&&Math.random()<.5),key:nkey(p)};
+      if(S.mode==='find')q.targets=act.filter(a=>midiAt(a)%12===pc&&(!S.nameString||a.s===p.s));
+    }
+  }else if(S.ivs.length){
+    const roots=region(),N=I().frets;
+    const semis=wpick(S.ivs.map(x=>({x})),it=>ikey(it.x)).x;
+    for(let t=0;t<40&&roots.length&&!q;t++){
+      const root=roots[rand(roots.length)],tm=midiAt(root)+semis,all=[];
+      I().strings.forEach((o,s)=>{const f=tm-o;if(f>=0&&f<=N)all.push({s,f})});
+      const near=all.filter(a=>Math.abs(a.f-root.f)<=5&&!(a.s===root.s&&a.f===root.f));
+      if(!near.length)continue;
+      q={type:'iv',root,semis,tmidi:tm,target:near[rand(near.length)],near,key:ikey(semis),flat:S.acc==='flat'};
+    }
+  }
+  if(q){Object.assign(q,{marks:[],first:true,done:false,t0:performance.now()});ses.lastKey=q.key}
+  render();
+}
+
+/* ---------- answering ---------- */
+function record(ok,ms){
+  const st=stats(),r=st[q.key]||(st[q.key]={n:0,score:0});
+  const fast=S.mode==='find'?4000:2500;
+  const qual=ok?(ms<fast?1:ms<fast*2?.8:.6):0;
+  r.score=r.n?r.score*.6+qual*.4:qual*.7;r.n++;
+  ses.total++;
+  if(ok){ses.correct++;ses.streak++;ses.ms.push(ms)}
+  else{ses.streak=0;if(q.type==='note')ses.retry.push({s:q.s,f:q.f,mode:S.mode,inst:S.inst,due:ses.total+2+rand(3)})}
+  save();
+}
+function answerLabel(v){return q.type==='iv'?IV[v][1]:bothNames(v)}
+function finish(ok,solved,said){
+  if(!q||q.done)return;
+  const ms=performance.now()-q.t0;
+  q.done=true;q.ok=ok;q.solved=solved;q.said=said;
+  record(ok,ms);
+  const ans=q.type==='iv'?IV[q.semis][1]:bothNames(q.pc);
+  if(ok)fb={cls:'good',text:'Correct in '+(ms/1000).toFixed(1)+' s.'};
+  else if(solved)fb={cls:'good',text:'Found it. Counted as a miss because of the earlier try.'};
+  else if(S.mode==='name')fb={cls:'bad',text:'It is '+ans+'.'+(said!=null?' You answered '+answerLabel(said)+'.':'')};
+  else fb={cls:'bad',text:'Here it is.'};
+  render();
+  if(S.sound&&!micOn)tone(q.type==='iv'?q.tmidi:q.midi);
+  nextT=setTimeout(next,ok?900:2300);
+}
+function submitName(v){
+  if(view!=='quiz'||!q||q.done||S.mode!=='name')return;
+  finish(v===(q.type==='iv'?q.semis:q.pc),false,v);
+}
+function tryPos(s,f){
+  const p={s,f},m=midiAt(p);
+  if(view==='map'){
+    if(S.sound)tone(m);
+    const r=stats()[nkey(p)];
+    fb={cls:'',text:bothNames(m%12)+', '+stringName(s)+' string, '+fretName(f)+': '+(r?'seen '+r.n+' times, mastery '+Math.round(r.score*100)+'%.':'not seen yet.')};
+    renderText();return;
+  }
+  if(!q||q.done||S.mode!=='find')return;
+  if(S.sound&&!micOn)tone(m);
+  const ok=q.type==='note'?q.targets.some(t=>t.s===s&&t.f===f):m===q.tmidi;
+  if(ok){q.hit=p;finish(q.first,true)}
+  else{
+    q.first=false;
+    if(!q.marks.some(k=>k.s===s&&k.f===f))q.marks.push({s,f,cls:'bad',text:noteName(m%12,q.flat)});
+    fb={cls:'bad',text:'That is '+bothNames(m%12)+'. Try again.'};render();
+  }
+}
+function heardPitch(m){
+  if(view!=='quiz'||!q||q.done||S.mode!=='find')return;
+  const exact=q.type==='note'?q.targets.find(t=>midiAt(t)===m):(m===q.tmidi?q.target:null);
+  const tpc=q.type==='note'?q.pc:q.tmidi%12,pcOK=m%12===tpc;
+  if(exact||(S.anyOct&&pcOK)){q.hit=exact||null;finish(q.first,true);return}
+  q.first=false;
+  const nm=noteName(m%12,q.flat)+(Math.floor(m/12)-1);
+  if(q.type==='note'&&S.nameString){
+    const f=m-I().strings[q.s];
+    if(f>=0&&f<=I().frets&&!q.marks.some(k=>k.f===f))q.marks.push({s:q.s,f,cls:'bad',text:noteName(m%12,q.flat)});
+  }
+  fb={cls:'bad',text:pcOK?'Right note, wrong octave: heard '+nm+'.':'Heard '+nm+'. Keep looking.'};
+  render();
+}
+function skip(){
+  if(view!=='quiz')return;
+  if(!q){next();return}
+  if(q.done){next();return}
+  finish(false,false,null);
+}
+
+/* ---------- board ---------- */
+const X0=78,X1=992,PT=10;
+function geom(){
+  const n=I().strings.length,N=I().frets,sp=n===6?32:40;
+  const fx=f=>X0+(X1-X0)*(.5*(1-Math.pow(2,-f/12))/(1-Math.pow(2,-N/12))+.5*f/N);
+  return {n,N,sp,fx,cx:f=>f===0?52:(fx(f-1)+fx(f))/2,sy:s=>PT+sp*(s+.5),H:PT+sp*n+32};
+}
+function esc(t){return String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function markSVG(g,m){
+  const x=g.cx(m.f),y=g.sy(m.s);
+  const C={q:['var(--accent)','var(--accent-ink)'],good:['var(--good)','#fff'],bad:['var(--bad)','#fff'],root:['#f4f1ea','#14181f'],ghost:['none','#fff']}[m.cls]||['#888','#fff'];
+  if(m.cls==='heat'){
+    return '<circle class="mark" cx="'+x+'" cy="'+y+'" r="9" fill="'+(m.score==null?'none':'hsl('+Math.round(m.score*140)+' 70% 46%)')+'" stroke="'+(m.score==null?'rgba(255,255,255,.4)':'rgba(0,0,0,.4)')+'" stroke-width="1.5"/>';
+  }
+  const t=String(m.text||''),fs=t.length>2?9.5:t.length>1?11.5:13.5;
+  return '<g class="mark'+(m.pop?' pop':'')+'"><circle cx="'+x+'" cy="'+y+'" r="12.5" fill="'+C[0]+'" stroke="'+(m.cls==='ghost'?'var(--good)':'rgba(0,0,0,.45)')+'" stroke-width="'+(m.cls==='ghost'?2.5:1)+'"/>'+
+    '<text x="'+x+'" y="'+(y+fs*.36)+'" text-anchor="middle" font-size="'+fs+'" font-weight="700" fill="'+C[1]+'">'+esc(t)+'</text></g>';
+}
+function currentMarks(){
+  const out=[];
+  if(view==='map'){
+    const st=stats();
+    I().strings.forEach((o,s)=>{for(let f=0;f<=I().frets;f++){const r=st[nkey({s,f})];out.push({s,f,cls:'heat',score:r?r.score:null})}});
+    return out;
+  }
+  if(!q)return out;
+  const fl=q.flat;
+  if(q.type==='note'){
+    if(S.mode==='name')out.push({s:q.s,f:q.f,cls:q.done?(q.ok?'good':'bad'):'q',text:q.done?noteName(q.pc,fl):'?',pop:true});
+    else{
+      q.marks.forEach(m=>out.push(m));
+      if(q.done)q.targets.forEach(t=>{const hit=q.hit&&q.hit.s===t.s&&q.hit.f===t.f;out.push({s:t.s,f:t.f,cls:hit||!q.hit?'good':'ghost',text:noteName(q.pc,fl),pop:true})});
+    }
+  }else{
+    out.push({s:q.root.s,f:q.root.f,cls:'root',text:noteName(midiAt(q.root)%12,fl)});
+    if(S.mode==='name')out.push({s:q.target.s,f:q.target.f,cls:q.done?(q.ok?'good':'bad'):'q',text:q.done?noteName(q.tmidi%12,fl):'?',pop:true});
+    else{
+      q.marks.forEach(m=>out.push(m));
+      if(q.done)q.near.forEach(t=>out.push({s:t.s,f:t.f,cls:'good',text:noteName(q.tmidi%12,fl),pop:true}));
+    }
+  }
+  return out;
+}
+function drawBoard(){
+  const g=geom(),{n,N,sp,fx,cx,sy,H}=g,top=PT,bot=PT+sp*n;
+  let h='';
+  h+='<rect x="'+X0+'" y="'+top+'" width="'+(X1-X0)+'" height="'+(bot-top)+'" rx="5" fill="var(--board)"/>';
+  INLAYS.forEach(f=>{if(f>N)return;const x=cx(f),my=(top+bot)/2;
+    if(f===12)h+='<circle cx="'+x+'" cy="'+(my-sp)+'" r="6" fill="var(--inlay)" opacity=".8"/><circle cx="'+x+'" cy="'+(my+sp)+'" r="6" fill="var(--inlay)" opacity=".8"/>';
+    else h+='<circle cx="'+x+'" cy="'+my+'" r="6" fill="var(--inlay)" opacity=".8"/>';});
+  for(let f=1;f<=N;f++)h+='<line x1="'+fx(f)+'" x2="'+fx(f)+'" y1="'+top+'" y2="'+bot+'" stroke="var(--fret)" stroke-width="2.4"/>';
+  h+='<rect x="'+(X0-6)+'" y="'+(top-1)+'" width="7" height="'+(bot-top+2)+'" rx="2" fill="var(--nut)" stroke="rgba(0,0,0,.35)"/>';
+  for(let s=0;s<n;s++){
+    const w=1.1+(s/(n-1))*(S.inst==='bass'?2.6:2.2)+(S.inst==='bass'?1:0),on=S.strings[S.inst][s];
+    h+='<line x1="30" x2="'+X1+'" y1="'+sy(s)+'" y2="'+sy(s)+'" stroke="'+(s<n/2&&S.inst==='guitar'?'var(--string)':'#c9b37e')+'" stroke-width="'+w.toFixed(2)+'"/>';
+    h+='<text class="sname" x="14" y="'+(sy(s)+4.5)+'" text-anchor="middle" opacity="'+(on?1:.35)+'">'+SH[I().strings[s]%12]+'</text>';
+  }
+  for(let f=0;f<=N;f++)h+='<text class="num'+(INLAYS.includes(f)?' m':'')+'" x="'+cx(f)+'" y="'+(bot+20)+'" text-anchor="middle">'+f+'</text>';
+  for(let s=0;s<n;s++)for(let f=0;f<=N;f++){
+    const x=f===0?30:fx(f-1),w=f===0?X0-6-30:fx(f)-fx(f-1);
+    h+='<rect class="cell" data-s="'+s+'" data-f="'+f+'" x="'+x+'" y="'+(top+sp*s)+'" width="'+w+'" height="'+sp+'"/>';
+  }
+  if(view==='quiz'){
+    const [a,b]=S.range[S.inst],L=a===0?30:fx(a-1),R=b===0?X0-6:fx(b);
+    if(a>0)h+='<rect class="dim" x="28" y="'+(top-2)+'" width="'+(L-28)+'" height="'+(bot-top+4)+'"/>';
+    if(b<N)h+='<rect class="dim" x="'+R+'" y="'+(top-2)+'" width="'+(X1-R+2)+'" height="'+(bot-top+4)+'"/>';
+    for(let s=0;s<n;s++)if(!S.strings[S.inst][s])h+='<rect class="dim" x="'+L+'" y="'+(top+sp*s-(s===0?2:0))+'" width="'+(R-L)+'" height="'+(sp+(s===0||s===n-1?2:0))+'"/>';
+  }
+  currentMarks().forEach(m=>{h+=markSVG(g,m)});
+  const svg=$('#board');
+  svg.setAttribute('viewBox','0 0 1000 '+H);
+  svg.setAttribute('class',(view==='map'||(S.mode==='find'&&q&&!q.done))?'clicky':'');
+  svg.innerHTML=h;
+}
+$('#board').addEventListener('click',e=>{
+  const c=e.target.closest('.cell');if(!c)return;
+  tryPos(+c.dataset.s,+c.dataset.f);
+});
+
+/* ---------- text + answers ---------- */
+function renderText(){
+  const eye=$('#pEye'),big=$('#pBig'),sub=$('#pSub');
+  big.className='big';
+  if(view==='map'){
+    eye.textContent='Progress map · '+I().name+' · '+(S.mode==='name'?'naming':'finding');
+    big.textContent='MAP';
+    sub.textContent='Red is shaky, green is fast and right, hollow is not seen yet. Click a spot for details.';
+  }else if(!q){
+    eye.textContent='Nothing to ask';big.textContent='—';
+    sub.textContent=S.drill==='intervals'?'Pick at least one interval, and widen the fret range if needed.':'No notes match this focus. Turn on a string or widen the fret range.';
+  }else if(q.type==='note'&&S.mode==='name'){
+    eye.textContent='Name this note';
+    big.textContent=q.done?noteName(q.pc,q.flat):'?';
+    if(q.done)big.classList.add(q.ok?'good':'bad');
+    sub.textContent=stringName(q.s)+' string, '+fretName(q.f);
+  }else if(q.type==='note'){
+    eye.textContent=micOn?'Find it and play it':'Find it on the neck';
+    big.textContent=noteName(q.pc,q.flat);
+    if(q.done)big.classList.add(q.ok?'good':'bad');
+    sub.textContent=S.nameString?'on the '+stringName(q.s)+' string':'anywhere in the lit area';
+  }else if(S.mode==='name'){
+    eye.textContent='Name the interval';
+    big.textContent=q.done?IV[q.semis][0]:'?';
+    if(q.done)big.classList.add(q.ok?'good':'bad');
+    sub.textContent='From the root '+noteName(midiAt(q.root)%12,q.flat)+' up to the marked note'+(q.done?': '+IV[q.semis][1].toLowerCase():'');
+  }else{
+    eye.textContent=micOn?'Find it and play it':'Find it on the neck';
+    big.textContent=IV[q.semis][0];
+    if(q.done)big.classList.add(q.ok?'good':'bad');
+    sub.textContent=IV[q.semis][1]+' above the root '+noteName(midiAt(q.root)%12,q.flat);
+  }
+  const f=$('#fb');f.className='feedback '+fb.cls;f.textContent=fb.text;
+  $('#stStreak').textContent=ses.streak;
+  $('#stAcc').textContent=ses.total?Math.round(100*ses.correct/ses.total)+'%':'–';
+  $('#stTime').textContent=ses.ms.length?(ses.ms.reduce((a,b)=>a+b,0)/ses.ms.length/1000).toFixed(1)+'s':'–';
+  $('#stCount').textContent=ses.total;
+}
+function renderAnswers(){
+  const el=$('#answers');el.innerHTML='';
+  const add=(html,cls,fn)=>{const b=document.createElement('button');b.type='button';b.innerHTML=html;if(cls)b.className=cls;b.onclick=fn;el.appendChild(b);return b};
+  if(view==='map'){
+    add(resetArm?'Click again to erase '+I().name.toLowerCase()+' progress':'Reset '+I().name.toLowerCase()+' progress',resetArm?'bad':'',()=>{
+      if(resetArm){S.stats[S.inst]={};save();resetArm=false;fb={cls:'',text:'Progress erased.'}}else resetArm=true;
+      render();
+    });
+    return;
+  }
+  if(!q)return;
+  if(S.mode==='find'){
+    const p=document.createElement('p');p.className='hint';
+    p.textContent=micOn?'Play the note. A wrong note just lets you try again.':'Click the spot on the neck'+(MIC_OK?', or turn on the mic and play it.':'.');
+    el.appendChild(p);return;
+  }
+  const exp=q.type==='iv'?q.semis:q.pc;
+  const cls=v=>!q.done?'':v===exp?'good':v===q.said?'bad':'';
+  if(q.type==='iv'){
+    S.ivs.slice().sort((a,b)=>a-b).forEach(v=>add(IV[v][0]+'<small>'+IV[v][1]+'</small>',cls(v),()=>submitName(v)));
+  }else{
+    const pool=poolSet(),key=S.pool==='key'?keyInfo().names:null;
+    for(let pc=0;pc<12;pc++){
+      if(!pool.has(pc))continue;
+      const html=key?esc(key[pc]):NAT.includes(pc)?SH[pc]:SH[pc]+'<small>'+FL[pc]+'</small>';
+      add(html,cls(pc),()=>submitName(pc));
+    }
+  }
+}
+function renderInputs(){
+  const quiz=view==='quiz',nameM=S.mode==='name';
+  const bv=$('#btnVoice'),bm=$('#btnMic');
+  bv.hidden=!(quiz&&nameM&&voiceAvail());
+  bv.textContent=voiceOn?'Listening for your answer':'Answer by voice';
+  bv.className='btn'+(voiceOn?' live':'');
+  bm.hidden=!(quiz&&!nameM&&MIC_OK);
+  bm.textContent=micOn?'Listening to your instrument':'Listen to my instrument';
+  bm.className='btn'+(micOn?' live':'');
+  $('#tuner').hidden=!micOn;
+  $('#btnSkip').hidden=!quiz;
+  $('#btnSkip').textContent=q&&q.done?'Next':'Show answer';
+  $('#btnMap').textContent=quiz?'Progress map':'Back to practice';
+  $('#btnMap').className='btn'+(quiz?'':' primary');
+  $('#btnMap').hidden=S.drill!=='notes';
+  let note=inputMsg;
+  if(!note&&quiz){
+    if(nameM&&!voiceAvail())note=MIC_OK?'Voice answers need Chrome, Edge or Safari. Buttons and keys work everywhere.':'Voice answers are not available in this viewer. Use the buttons or keys A–G.';
+    else if(!nameM&&!MIC_OK)note='This viewer blocks the microphone, so playing into it only works on the standalone page: dfogel89.github.io/fretboard';
+    else if(nameM&&voiceOn&&heardTxt)note='Heard: “'+heardTxt+'”';
+  }
+  $('#inNote').textContent=note||'';
+}
+function render(){drawBoard();renderText();renderAnswers();renderInputs()}
+
+/* ---------- controls ---------- */
+function build(el,opts,on){
+  el.innerHTML='';
+  opts.forEach(([v,l])=>{const b=document.createElement('button');b.type='button';b.textContent=l;b.dataset.v=v;b.onclick=()=>on(v);el.appendChild(b)});
+}
+function press(el,test){el.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(!!test(b.dataset.v))))}
+function change(fn){fn();save();ses.retry=[];resetArm=false;sync();next()}
+function pathSteps(){
+  const n=I().strings.length,N=I().frets,low=b=>n-1-b;
+  const st=[
+    {t:'Open strings',r:[0,0],str:null,pool:'natural'},
+    {t:'Low E string, naturals',r:[0,12],str:[low(0)],pool:'natural'},
+    {t:'A string, naturals',r:[0,12],str:[low(1)],pool:'natural'},
+    {t:'E and A strings mixed',r:[0,12],str:[low(0),low(1)],pool:'natural'},
+    {t:'D and G strings, naturals',r:[0,12],str:[low(2),low(3)],pool:'natural'}
+  ];
+  if(n===6)st.push({t:'B and high E strings, naturals',r:[0,12],str:[1,0],pool:'natural'});
+  st.push({t:'All strings, frets 0–5',r:[0,5],str:null,pool:'natural'},
+    {t:'All strings, frets 5–12',r:[5,12],str:null,pool:'natural'},
+    {t:'Add sharps and flats, frets 0–12',r:[0,12],str:null,pool:'all'},
+    {t:'Above the 12th fret',r:[12,N],str:null,pool:'all'},
+    {t:'The whole neck',r:[0,N],str:null,pool:'all'});
+  return st;
+}
+function renderPath(){
+  const ol=$('#path'),st=stats();ol.innerHTML='';
+  pathSteps().forEach(step=>{
+    let sum=0,cnt=0;
+    I().strings.forEach((o,s)=>{
+      if(step.str&&!step.str.includes(s))return;
+      for(let f=step.r[0];f<=step.r[1];f++){
+        if(step.pool==='natural'&&!NAT.includes((o+f)%12))continue;
+        cnt++;const r=st[nkey({s,f})];if(r)sum+=r.score;
+      }
+    });
+    const pct=cnt?Math.round(100*sum/cnt):0;
+    const li=document.createElement('li'),b=document.createElement('button');
+    b.type='button';
+    b.innerHTML='<span class="t">'+esc(step.t)+'</span><span class="pct">'+pct+'%</span><span class="meter"><i style="width:'+pct+'%"></i></span>';
+    b.onclick=()=>change(()=>{
+      S.drill='notes';S.pool=step.pool;S.range[S.inst]=step.r.slice();
+      S.strings[S.inst]=I().strings.map((o,s)=>step.str?(step.str.includes(s)?1:0):1);
+      view='quiz';
+    });
+    li.appendChild(b);ol.appendChild(li);
+  });
+}
+function buildStrings(){
+  const el=$('#chStrings'),n=I().strings.length,opts=[];
+  for(let s=n-1;s>=0;s--)opts.push([s,stringName(s)]);
+  opts.push(['all','All']);
+  build(el,opts,v=>change(()=>{
+    const a=S.strings[S.inst];
+    if(v==='all'){a.fill(1);return}
+    a[v]=a[v]?0:1;if(!a.some(Boolean))a[v]=1;
+  }));
+  const N=I().frets;
+  build($('#chRange'),[['0-4','0–4'],['5-9','5–9'],['0-12','0–12'],['12-'+N,'12–'+N],['0-'+N,'All']],v=>change(()=>{S.range[S.inst]=v.split('-').map(Number)}));
+}
+function sync(){
+  press($('#segInst'),v=>v===S.inst);press($('#segMode'),v=>v===S.mode);press($('#segDrill'),v=>v===S.drill);
+  press($('#chStrings'),v=>v==='all'?S.strings[S.inst].every(Boolean):S.strings[S.inst][v]);
+  const r=S.range[S.inst],N=I().frets;
+  press($('#chRange'),v=>v===r[0]+'-'+r[1]);
+  $('#fMin').max=N;$('#fMax').max=N;$('#fMin').value=r[0];$('#fMax').value=r[1];
+  press($('#segPool'),v=>v===S.pool);press($('#segAcc'),v=>v===S.acc);press($('#chIv'),v=>S.ivs.includes(+v));
+  const notes=S.drill==='notes';
+  $('#rowPool').hidden=!notes;$('#rowIv').hidden=notes;$('#pathPanel').hidden=!notes;
+  $('#keyPick').hidden=S.pool!=='key';$('#accPick').hidden=notes&&S.pool!=='all';
+  const sel=$('#selTonic'),names=SCALES[S.scale].minor?TON_MIN:TON_MAJ;
+  sel.innerHTML=names.map((n,i)=>'<option value="'+i+'">'+n+'</option>').join('');
+  sel.value=S.tonic;$('#selScale').value=S.scale;
+  $('#keyNotes').hidden=S.pool!=='key';
+  if(S.pool==='key')$('#keyNotes').textContent='Notes in this key: '+keyInfo().list.join('  ');
+  $('#optString').hidden=!(notes&&S.mode==='find');$('#optOct').hidden=!(S.mode==='find'&&MIC_OK);
+  $('#ckString').checked=S.nameString;$('#ckOct').checked=S.anyOct;$('#ckSound').checked=S.sound;
+  if(notes)renderPath();
+}
+
+/* ---------- audio out ---------- */
+let AC=null;
+function ensureAudio(){
+  try{
+    if(!AC){const C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C()}
+    if(AC&&AC.state==='suspended')AC.resume().catch(()=>{});
+  }catch(e){}
+}
+document.addEventListener('pointerdown',ensureAudio);
+document.addEventListener('keydown',ensureAudio);
+function tone(m){
+  if(!AC||AC.state!=='running')return;
+  try{
+    const t=AC.currentTime,f=440*Math.pow(2,(m-69)/12);
+    const o=AC.createOscillator(),g=AC.createGain(),lp=AC.createBiquadFilter();
+    o.type='sawtooth';o.frequency.value=f;lp.type='lowpass';
+    lp.frequency.setValueAtTime(Math.min(f*7,7000),t);lp.frequency.exponentialRampToValueAtTime(Math.max(f*1.5,220),t+.5);
+    g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(.22,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+1.2);
+    o.connect(lp);lp.connect(g);g.connect(AC.destination);o.start(t);o.stop(t+1.25);
+  }catch(e){}
+}
+
+/* ---------- microphone availability ---------- */
+const inFrame=(()=>{try{return window.self!==window.top}catch(e){return true}})();
+let MIC_OK=!!(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia);
+try{
+  const fp=document.featurePolicy||document.permissionsPolicy;
+  if(fp&&fp.allowsFeature)MIC_OK=MIC_OK&&fp.allowsFeature('microphone');
+  else if(inFrame)MIC_OK=false;
+}catch(e){if(inFrame)MIC_OK=false}
+const SRC=MIC_OK?(window.SpeechRecognition||window.webkitSpeechRecognition):null;
+let dict=null,voiceBlocked=false,inputMsg='',heardTxt='';
+const voiceAvail=()=>!voiceBlocked&&!!(SRC||dict);
+
+/* ---------- voice answers ---------- */
+const LET={a:9,ay:9,aye:9,eh:9,hey:9,alpha:9,alfa:9,'8':9,
+  b:11,be:11,bee:11,bea:11,bravo:11,
+  c:0,see:0,sea:0,cee:0,si:0,charlie:0,
+  d:2,dee:2,de:2,the:2,thee:2,delta:2,
+  e:4,ee:4,he:4,echo:4,
+  f:5,ef:5,eff:5,if:5,foxtrot:5,
+  g:7,gee:7,jee:7,ji:7,golf:7};
+const SHARP=new Set(['sharp','sharpe','sharps','shark','shop','sharpie','charp']);
+const FLAT=new Set(['flat','flats','flap','flatt','flight','flag']);
+function tokens(t){
+  return String(t).toLowerCase().replace(/[♯#]/g,' sharp ').replace(/♭/g,' flat ').replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+}
+function parseNote(tk){
+  for(let i=0;i<tk.length;i++){
+    let w=tk[i],acc=0;
+    const m=/^([a-g])(b|sharp|flat)$/.exec(w);
+    if(m&&w!=='be'&&w.length>1&&!(w in LET)){acc=m[2]==='sharp'?1:-1;w=m[1]}
+    if(!(w in LET))continue;
+    if(!acc&&SHARP.has(tk[i+1]))acc=1;else if(!acc&&FLAT.has(tk[i+1]))acc=-1;
+    return {v:(LET[w]+acc+12)%12,acc:acc!==0};
+  }
+  return null;
+}
+const QUAL={minor:'m',miner:'m',major:'M',mayor:'M',perfect:'P',augmented:'A',diminished:'d'};
+const NUM={second:2,'2nd':2,'2':2,two:2,third:3,'3rd':3,'3':3,three:3,fourth:4,forth:4,'4th':4,'4':4,four:4,fifth:5,'5th':5,'5':5,five:5,sixth:6,'6th':6,'6':6,six:6,seventh:7,'7th':7,'7':7,seven:7,octave:8,eighth:8,'8th':8};
+const IVMAP={m2:1,M2:2,m3:3,M3:4,P4:5,A4:6,d5:6,P5:7,m6:8,M6:9,m7:10,M7:11,P8:12};
+function parseIv(tk){
+  let qual=null;
+  for(let i=0;i<tk.length;i++){
+    const w=tk[i];
+    if(w==='tritone'||(w==='try'&&tk[i+1]==='tone'))return {v:6,acc:true};
+    if(w in QUAL){qual=QUAL[w];continue}
+    if(w in NUM){
+      const n=NUM[w];
+      if(n===8)return {v:12,acc:true};
+      if(!qual&&(n===4||n===5))qual='P';
+      const v=IVMAP[qual+n];
+      if(v)return {v,acc:true};
+    }
+  }
+  return null;
+}
+let voiceOn=false,rec=null,srEpoch=0,vt=null,consumed={uid:null,n:0},dictUid=0;
+function heard(alts,final,uid){
+  const tk0=tokens(alts[0]||'');
+  heardTxt=alts[0]||'';
+  if(view!=='quiz'||!q||q.done||S.mode!=='name'){consumed={uid,n:tk0.length};return}
+  clearTimeout(vt);
+  const cut=consumed.uid===uid?consumed.n:0;
+  const parse=q.type==='iv'?parseIv:parseNote;
+  const ps=alts.map(a=>parse(tokens(a).slice(cut)));
+  const exp=q.type==='iv'?q.semis:q.pc;
+  const use=v=>{consumed={uid,n:tk0.length};submitName(v)};
+  if(final){
+    if(ps.some(p=>p&&p.v===exp))use(exp);
+    else if(ps[0])use(ps[0].v);
+    else renderInputs();
+  }else{
+    const p=ps[0];
+    if(p&&p.v===exp){if(p.acc)use(exp);else vt=setTimeout(()=>use(exp),450)}
+    renderInputs();
+  }
+}
+function startSR(){
+  try{
+    rec=new SRC();rec.continuous=true;rec.interimResults=true;rec.maxAlternatives=6;rec.lang='en-US';
+    const ep=++srEpoch;
+    rec.onresult=e=>{
+      for(let i=e.resultIndex;i<e.results.length;i++){
+        const r=e.results[i],alts=[];
+        for(let j=0;j<r.length;j++)alts.push(r[j].transcript);
+        heard(alts,r.isFinal,ep+':'+i);
+      }
+    };
+    rec.onerror=e=>{
+      if(e.error==='not-allowed'||e.error==='service-not-allowed'){voiceOn=false;inputMsg='Microphone access was refused. Allow it in the browser’s site settings, then try again.'}
+      else if(e.error==='network'){voiceOn=false;inputMsg='Speech recognition could not reach its service. Check the connection and try again.'}
+      else if(e.error==='audio-capture'){voiceOn=false;inputMsg='No microphone was found.'}
+      renderInputs();
+    };
+    rec.onend=()=>{if(voiceOn&&rec){const old=rec;rec=null;setTimeout(()=>{if(voiceOn&&!rec)startSR()},150);old.onend=null}else renderInputs()};
+    rec.start();voiceOn=true;
+  }catch(e){voiceOn=false;inputMsg='Voice answers could not start in this browser.'}
+}
+function stopVoice(){
+  voiceOn=false;clearTimeout(vt);
+  if(rec){const r=rec;rec=null;r.onend=null;try{r.stop()}catch(e){}}
+  if(dict){try{Promise.resolve(dict.stop()).catch(()=>{})}catch(e){}}
+  heardTxt='';renderInputs();
+}
+$('#btnVoice').onclick=()=>{
+  inputMsg='';
+  if(voiceOn){stopVoice();return}
+  if(SRC)startSR();
+  else if(dict){
+    voiceOn=true;
+    dict.start().catch(err=>{
+      voiceOn=false;
+      const why=String((err&&(err.code||err.reason||err.message))||err);
+      if(/not_granted/.test(why))voiceBlocked=true;
+      else inputMsg='Voice answers did not start. Try again.';
+      renderInputs();
+    });
+  }
+  renderInputs();
+};
+try{
+  if(!SRC&&window.claude&&window.claude.use){
+    window.claude.use('dictation').then(d=>{
+      if(!d)return;dict=d;
+      d.onPartial(({text})=>heard([text],false,'d'+dictUid));
+      d.onFinal(({text})=>{heard([text],true,'d'+dictUid);dictUid++});
+      d.onState(({state})=>{if(state==='idle'&&voiceOn){voiceOn=false;renderInputs()}});
+      renderInputs();
+    }).catch(()=>{});
+  }
+}catch(e){}
+
+/* ---------- pitch detection (YIN) ---------- */
+let micOn=false,stream=null,srcNode=null,an=null,buf=null,micT=null,yb=new Float32Array(4096),lastN=null,stable=0,ignoreN=null;
+function yin(b,sr,fmin,fmax){
+  const W=b.length>>1,tmax=Math.min(W-2,Math.floor(sr/fmin)),tmin=Math.max(2,Math.floor(sr/fmax));
+  let run=0,best=-1;yb[0]=1;
+  for(let t=1;t<=tmax;t++){
+    let s=0;
+    for(let i=0;i<W;i++){const x=b[i]-b[i+t];s+=x*x}
+    run+=s;yb[t]=run?s*t/run:1;
+    if(t>tmin&&yb[t-1]<0.15&&yb[t]>yb[t-1]){best=t-1;break}
+  }
+  if(best<0)return 0;
+  const a=yb[best-1],c=yb[best+1],d=a-2*yb[best]+c;
+  return sr/(best+(d?(a-c)/(2*d):0));
+}
+function tick(){
+  if(!an)return;
+  an.getFloatTimeDomainData(buf);
+  let e=0;for(let i=0;i<buf.length;i++)e+=buf[i]*buf[i];
+  const rms=Math.sqrt(e/buf.length);
+  const f=rms<0.006?0:yin(buf,AC.sampleRate,S.inst==='bass'?36:70,1400);
+  if(!f){
+    if(rms<0.006){ignoreN=null;lastN=null}
+    stable=0;$('#tnNote').textContent='–';$('#tnNeedle').style.left='50%';return;
+  }
+  const mf=69+12*Math.log2(f/440),n=Math.round(mf),cents=(mf-n)*100;
+  $('#tnNote').textContent=SH[((n%12)+12)%12]+(Math.floor(n/12)-1);
+  $('#tnNeedle').style.left=(50+cents)+'%';
+  if(n===lastN)stable++;else{lastN=n;stable=1}
+  if(stable===3&&n!==ignoreN){ignoreN=n;heardPitch(n)}
+}
+function stopMic(){
+  micOn=false;clearInterval(micT);
+  try{if(srcNode)srcNode.disconnect()}catch(e){}
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=srcNode=an=null;render();
+}
+$('#btnMic').onclick=async()=>{
+  inputMsg='';
+  if(micOn){stopMic();return}
+  ensureAudio();
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    if(!AC)throw new Error('no audio');
+    await AC.resume();
+    srcNode=AC.createMediaStreamSource(stream);an=AC.createAnalyser();an.fftSize=4096;srcNode.connect(an);
+    buf=new Float32Array(an.fftSize);if(yb.length<an.fftSize)yb=new Float32Array(an.fftSize);
+    micOn=true;lastN=null;stable=0;ignoreN=null;micT=setInterval(tick,60);
+  }catch(e){
+    inputMsg=e&&e.name==='NotAllowedError'?'Microphone access was refused. Allow it in the browser’s site settings, then try again.':'The microphone could not be opened.';
+  }
+  render();
+};
+
+/* ---------- wiring ---------- */
+build($('#segInst'),[['guitar','Guitar · 22 frets'],['bass','Bass · 21 frets']],v=>{if(v===S.inst)return;S.inst=v;buildStrings();change(()=>{})});
+build($('#segMode'),[['name','Name the note'],['find','Find the note']],v=>{
+  if(v==='find'&&voiceOn)stopVoice();if(v==='name'&&micOn)stopMic();
+  change(()=>{S.mode=v});
+});
+build($('#segDrill'),[['notes','Notes'],['intervals','Intervals']],v=>change(()=>{S.drill=v;view='quiz'}));
+build($('#segPool'),[['natural','Naturals'],['all','All 12'],['key','One key']],v=>change(()=>{S.pool=v}));
+build($('#segAcc'),[['sharp','Sharps'],['flat','Flats'],['mix','Both']],v=>change(()=>{S.acc=v}));
+build($('#chIv'),IV.slice(1).map((x,i)=>[i+1,x[0]]),v=>change(()=>{v=+v;const i=S.ivs.indexOf(v);if(i>=0){if(S.ivs.length>1)S.ivs.splice(i,1)}else S.ivs.push(v)}));
+$('#chIv').querySelectorAll('button').forEach(b=>{b.title=IV[+b.dataset.v][1]});
+function rangeInput(){
+  const N=I().frets;let a=parseInt($('#fMin').value,10),b=parseInt($('#fMax').value,10);
+  if(isNaN(a))a=0;if(isNaN(b))b=N;
+  a=Math.max(0,Math.min(N,a));b=Math.max(0,Math.min(N,b));if(a>b)[a,b]=[b,a];
+  change(()=>{S.range[S.inst]=[a,b]});
+}
+$('#fMin').onchange=rangeInput;$('#fMax').onchange=rangeInput;
+$('#selTonic').onchange=e=>change(()=>{S.tonic=+e.target.value});
+$('#selScale').onchange=e=>change(()=>{S.scale=e.target.value});
+$('#ckString').onchange=e=>change(()=>{S.nameString=e.target.checked});
+$('#ckOct').onchange=e=>{S.anyOct=e.target.checked;save()};
+$('#ckSound').onchange=e=>{S.sound=e.target.checked;save()};
+$('#btnSkip').onclick=skip;
+$('#btnMap').onclick=()=>{
+  resetArm=false;
+  if(view==='quiz'){view='map';clearTimeout(nextT);fb={cls:'',text:''};render()}
+  else{view='quiz';sync();next()}
+};
+document.addEventListener('keydown',e=>{
+  if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input,select,textarea'))return;
+  if(e.key===' '||e.key==='Enter'){
+    if(e.target.tagName==='BUTTON'||e.target.tagName==='A')return;
+    e.preventDefault();skip();return;
+  }
+  if(view==='quiz'&&S.mode==='name'&&S.drill==='notes'&&e.key.length===1){
+    const i='cdefgab'.indexOf(e.key.toLowerCase());
+    if(i>=0)submitName((NAT[i]+(e.shiftKey?1:0))%12);
+  }
+});
+buildStrings();sync();next();
+})();
+</script>
+</body>
+</html>
