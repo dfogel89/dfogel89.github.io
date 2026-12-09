@@ -48,7 +48,10 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
 .tools{display:flex;gap:6px;align-items:center}
 .chip{border:1.5px solid var(--ink);background:var(--cell);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:600;line-height:1.2;cursor:pointer;white-space:nowrap}
 .chip[aria-pressed="true"]{background:var(--ink);color:var(--panel)}
-#msg{margin-left:auto;font-size:12px;font-weight:600;color:var(--accent);text-align:right;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#msg{display:none;padding:9px 12px;background:var(--ink);color:var(--panel);font-size:15px;font-weight:800;text-align:center}
+#msg:not(:empty){display:block}
+#msg.bad{background:var(--err);color:#fff}
+.solved #msg{background:var(--w2);color:var(--on-w)}
 
 #scroller{flex:1 1 0;min-height:0;overflow:auto;background:var(--paper);padding:14px;-webkit-overflow-scrolling:touch}
 #board{position:relative;margin:0 auto;width:calc(var(--s)*23);height:calc(var(--s)*13)}
@@ -57,8 +60,8 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
   font-weight:800;font-size:calc(var(--s)*.58);line-height:1;display:flex;align-items:center;justify-content:center;text-transform:uppercase}
 .cell.inword{background:var(--word)}
 .cell.cur{background:var(--active);color:var(--on-active)}
-.cell.err{color:var(--err);text-decoration:line-through;text-decoration-thickness:2px}
-.cell.cur.err{color:var(--err)}
+.cell.err,.cell.cur.err{background:var(--err);color:#fff}
+.cell.cur.err{box-shadow:inset 0 0 0 3px var(--active)}
 .pair{z-index:2;background:var(--cell);border:1.5px solid var(--ink);border-radius:50%;overflow:hidden;
   display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;font-weight:800;font-size:calc(var(--s)*.38);line-height:1}
 .pair.h{width:calc(var(--s)*2 + 1.5px);height:calc(var(--s)*1.34);margin-top:calc(var(--s)*-.17)}
@@ -107,7 +110,7 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
 .sheet h2{font-family:var(--display);font-weight:400;font-size:18px;margin:0;text-transform:uppercase}
 .sheet p{margin:0;font-size:15px;line-height:1.45}
 .sheet .chip{align-self:flex-end}
-.solved #msg{color:var(--accent)}
+
 </style>
 </head>
 <body>
@@ -122,9 +125,9 @@ h1{font-family:var(--display);font-weight:400;font-size:17px;white-space:nowrap;
     <button class="chip" id="reveal">Reveal letter</button>
     <button class="chip" id="clear">Clear</button>
     <button class="chip" id="how" aria-label="How to play">?</button>
-    <span id="msg" aria-live="polite"></span>
   </div>
 </header>
+<div id="msg" role="status" aria-live="polite"></div>
 <div id="scroller"><div id="board"></div></div>
 <div id="clue">
   <button class="nav" id="prev" aria-label="Previous answer">‹</button>
@@ -255,10 +258,10 @@ function move(dr,dc){
     r+=dr; cc+=dc;
   }
 }
-function say(t){$('msg').textContent=t}
+function say(t,bad){$('msg').textContent=t;$('msg').classList.toggle('bad',!!bad)}
 function done(){
   const all=[...cells.values()];
-  if(all.every(c=>fill[c.key]===c.sol)){say('Solved. Nicely done.'); document.body.classList.add('solved')}
+  if(all.every(c=>fill[c.key]===c.sol)){say('Solved! All '+cells.size+' squares are correct.'); document.body.classList.add('solved')}
   else document.body.classList.remove('solved');
 }
 
@@ -314,7 +317,8 @@ $('zoom').addEventListener('click',e=>{zoomOut=!zoomOut; e.currentTarget.setAttr
 $('check').addEventListener('click',()=>{
   let bad=0, n=0;
   for(const c of cells.values()){const f=fill[c.key]; if(f)n++; const wrong=!!f&&f!==c.sol; if(wrong)bad++; c.el.classList.toggle('err',wrong)}
-  say(!n?'Nothing entered yet':bad?bad+(bad===1?' letter is':' letters are')+' wrong':n===cells.size?'Solved. Nicely done.':'All correct so far');
+  const left=cells.size-n;
+  say(!n?'Nothing entered yet':bad?bad+(bad===1?' letter is':' letters are')+' wrong, marked in red':left?'All correct so far. '+left+(left===1?' square':' squares')+' still empty':'Solved! All '+cells.size+' squares are correct.',bad);
 });
 $('reveal').addEventListener('click',()=>{if(cur)type(cells.get(cur).sol)});
 let armed=0;
