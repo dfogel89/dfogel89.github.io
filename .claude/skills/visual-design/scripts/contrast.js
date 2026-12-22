@@ -54,7 +54,8 @@ function distinct(list) {
   const cols = list.map((s) => ({ s, c: C.parse(s) }));
   const bad = cols.filter((x) => !x.c);
   if (bad.length) { console.error('cannot parse: ' + bad.map((x) => x.s).join(', ')); process.exit(2); }
-  console.log('Pairwise OKLab distance (x100). Under 10 is hard to tell apart at small sizes; under 5 is effectively the same colour.');
+  console.log('Pairwise OKLab distance (x100), worst case across normal and colour-blind vision.');
+  console.log('FAIL under 10: cannot carry meaning. weak 10 to 16: usable only with a second cue (label, shape, position, icon). ok 16 and up.');
   console.log('Lightness gap dL matters most for small marks: under 0.10 means hue is doing all the work.\n');
   let worst = Infinity;
   for (let i = 0; i < cols.length; i++) for (let j = i + 1; j < cols.length; j++) {

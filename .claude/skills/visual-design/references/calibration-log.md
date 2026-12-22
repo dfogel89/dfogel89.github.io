@@ -30,3 +30,17 @@ The detailed record is in the `claude-skills` repo (`game-dev-playbook/reference
 ## Self-test findings
 
 Results of running this skill against real screens and reviewing its own output. Each entry is a weakness found and what was changed.
+
+### 2026-12-22, trial 1: this site's web pages (17 pages, report only)
+
+A fresh agent audited the invite, replay, policy and Fretwise pages using only this skill, then criticised the skill. Its best findings were real and were not handed to it: replay pages scroll the board off screen when stepping through moves, one replay board is clipped on phones, and the invite pages mostly share one game's styling. What it exposed in the skill, and what changed:
+
+- **A measured-looking number that was wrong.** `shoot.js --dark` reported white-on-white failures on pages that rely on the browser's own dark background. Now uses the browser's canvas colour. Lesson: a false "measured" finding is the most damaging error this skill can make, because the reader cannot check it. Any time a script result contradicts the screenshot, the screenshot wins and the script gets fixed.
+- **Sideways overflow was hidden on phone viewports** because the emulated browser zoomed out. Now compared against the requested width.
+- **"Borderline" contrast was noise**: every secondary text on a dark page was flagged because APCA is stricter than WCAG there. WCAG is now the verdict and APCA a second opinion.
+- **Inline links, labelled checkboxes and bar charts** were reported as tap-target failures. Fixed.
+- **The agent could not look at everything**: 186 images. Added `--sheet`, `--quiet` and multi-page runs, and the method now says to state what was not looked at.
+- **No way to give a page data.** Added `--init-script` and a rule: invent hard data, and say it was invented.
+- **No way to mock a change without editing files.** Added `--css`.
+- **Guidance gaps filled**: intended device before grading; how to judge "matches its app"; functional faults get their own basis and section; rulings apply to what they were made about; symbol characters that become emoji on phones; the cost of a shared stylesheet; the 10 to 16 band for identity colours; findings budget for a site.
+- **Still open**: the reference-app section does little work until real screenshots are supplied. Each game's accent, background, typeface and radius are not yet recorded here.

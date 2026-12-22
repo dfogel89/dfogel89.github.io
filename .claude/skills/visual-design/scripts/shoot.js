@@ -3,21 +3,29 @@
 /* Look at a screen and measure it. Works on any web page, and on an Expo app
    exported or served for web (react-native-web renders real DOM).
 
-     node shoot.js <url | file.html> [options]
+     node shoot.js <url | file.html[?query]> [more pages...] [options]
      node shoot.js --serve <dir> [--path /route] [options]     # static folder, e.g. `npx expo export -p web` output
 
    Options
      --out <dir>            where to write (default ./design-shots)
-     --name <slug>          file prefix (default derived from the URL)
-     --viewports a,b        any of: small (320x568), phone (375x812), large (430x932), tablet (820x1180), desktop (1280x800). Default phone
+     --name <slug>          file prefix (default derived from the URL; with several pages, a prefix for each)
+     --viewports a,b        any of: small (320x568), mid (375x667), phone (375x812), large (430x932),
+                            tablet (820x1180), desktop (1280x800), or a free size like 390x844. Default phone
      --dark | --light       emulate the OS colour scheme
      --full                 full-page screenshot instead of the first screen
      --wait <ms>            extra settle time after load (default 400)
      --do "<steps>"         actions before the shot, separated by ';'
-                              click:<visible text or CSS selector>   wait:<ms>   fill:<selector>=<text>   press:<Key>   scroll:<px>
+                              click:<visible text or CSS selector>   wait:<ms>   fill:<selector>=<text>
+                              press:<Key>   scroll:<px>   top   eval:<javascript>
+                            A step that fails is named, the shot is still taken, and the run carries on.
+     --init-script <file>   JavaScript run in the page before its own scripts: stub fetch, seed storage, fix the clock.
+                            Use it when a page needs data the sandbox cannot reach. Say in the report that data was invented.
+     --css <file>           extra CSS injected after load: the cheap way to make an "after" mockup of a page
+     --quiet                print only the lines that report a problem
+     --sheet                also write <out>/sheet.<viewport>.png: every page side by side (normal, squint, colour-blind)
      --no-audit             screenshots only
 
-   Writes, per viewport:
+   Writes, per page and viewport:
      <name>.<vp>.png            what the user sees (2x)
      <name>.<vp>.squint.png     greyscale + blur: the squint test. What survives is the hierarchy.
      <name>.<vp>.deutan.png     red-green colour-blind simulation
@@ -25,11 +33,12 @@
    and prints a summary. The numbers are evidence, not verdicts: read the
    screenshots as well, every time.
 
-   Measured from the rendered DOM:
-     contrast     every visible text run against the background it really sits on (alpha and opacity composited)
-     targets      every tappable thing: size, and gap to its nearest tappable neighbour
-     overflow     content wider than the screen; text that is clipped
-     type         rendered font sizes weighted by characters, families, weights
+   Measured from the rendered DOM (top layer only: content under a dialog is left out):
+     contrast     every visible text run against the background it really sits on (alpha and opacity composited).
+                  The verdict is WCAG; APCA (Lc) is printed as a second opinion and flagged only when far below target.
+     targets      every tappable thing: size, and gap to its nearest tappable neighbour. Boards are reported as grids.
+     overflow     content wider than the screen; content cut off by a container; text that is clipped
+     type         rendered font sizes weighted by characters, declared families and whether web fonts loaded, weights
      alignment    how many distinct left edges the text hangs from
      density      words and tappable things on the first screen
 */
@@ -40,7 +49,7 @@ const C = require('./lib/color');
 const { need } = require('./contrast');
 
 const VIEWPORTS = {
-  small: { width: 320, height: 568 }, phone: { width: 375, height: 812 }, large: { width: 430, height: 932 },
+  small: { width: 320, height: 568 }, mid: { width: 375, height: 667 }, phone: { width: 375, height: 812 }, large: { width: 430, height: 932 },
   tablet: { width: 820, height: 1180 }, desktop: { width: 1280, height: 800 },
 };
 
@@ -48,7 +57,7 @@ function args() {
   const a = process.argv.slice(2), o = { viewports: 'phone', out: 'design-shots', wait: 400, _: [] };
   for (let i = 0; i < a.length; i++) {
     const k = a[i];
-    if (['--full', '--dark', '--light', '--no-audit'].includes(k)) o[k.slice(2)] = true;
+    if (['--full', '--dark', '--light', '--no-audit', '--quiet', '--sheet'].includes(k)) o[k.slice(2)] = true;
     else if (k.startsWith('--')) o[k.slice(2)] = a[++i];
     else o._.push(k);
   }
@@ -153,12 +162,17 @@ function collect() {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     if (!visible(el, cs, r) || el.disabled) continue;
     if (covered(el, r)) continue;
+    // A link inside a sentence is exempt from target-size rules (WCAG 2.5.8): it is as tall as its line.
+    if (el.tagName === 'A' && cs.display.startsWith('inline') && el.parentElement && el.parentElement.innerText.trim().length > el.innerText.trim().length + 12) continue;
+    // A checkbox or radio inside a label: the label is the target.
+    const lab = el.tagName === 'INPUT' && /checkbox|radio/.test(el.type) ? el.closest('label') : null;
+    if (lab) { const lr = lab.getBoundingClientRect(); targets.push({ label: label(lab), tag: 'label', x: lr.left, y: lr.top, w: lr.width, h: lr.height, firstScreen: lr.top < vh && lr.bottom > 0 }); continue; }
     targets.push({ label: label(el), tag: el.tagName.toLowerCase(), x: r.left, y: r.top, w: r.width, h: r.height, firstScreen: r.top < vh && r.bottom > 0 });
   }
 
   // Content past the screen edge. Inside a deliberate sideways scroller it is not overflow,
   // but the scroller is reported: a sideways scroll with no visible cue is easy to miss.
-  const wide = [], scrollers = [];
+  const wide = [], scrollers = [], cut = [];
   const scrollerOf = (el) => {
     for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
       if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return p;
@@ -171,6 +185,17 @@ function collect() {
       const sc = scrollerOf(el);
       if (sc) { if (!scrollers.some((x) => x.el === sc)) scrollers.push({ el: sc, label: label(el), contentWidth: sc.scrollWidth, visibleWidth: sc.clientWidth }); return; }
       if (!wide.some((w) => w.el.contains(el))) wide.push({ el, label: label(el), right: Math.round(r.right), left: Math.round(r.left) });
+      return;
+    }
+    // Inside the screen, but cut off by an ancestor that hides its overflow (a board one column too wide for its box).
+    if (r.width > 0 && r.height > 0 && cut.length < 12) {
+      for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+        const pc = getComputedStyle(p);
+        if (!/hidden|clip/.test(pc.overflowX)) continue;
+        const pr = p.getBoundingClientRect();
+        if (r.right > pr.right + 2 && r.left < pr.right && pr.width > 40) { if (!cut.some((c) => c.box === p)) cut.push({ box: p, label: label(el), by: Math.round(r.right - pr.right), container: p.id ? '#' + p.id : (p.className && typeof p.className === 'string' ? '.' + p.className.split(' ')[0] : p.tagName.toLowerCase()) }); }
+        break;
+      }
     }
   });
 
@@ -178,15 +203,19 @@ function collect() {
     vw, vh, scrollW: document.documentElement.scrollWidth, scrollH: document.documentElement.scrollHeight,
     bodyBg: parse(getComputedStyle(document.body).backgroundColor), htmlBg: parse(getComputedStyle(document.documentElement).backgroundColor),
     texts, targets, wide: wide.slice(0, 12).map(({ label, right, left }) => ({ label, right, left })),
+    cut: cut.map(({ label, by, container }) => ({ label, by, container })),
     scrollers: scrollers.map(({ label, contentWidth, visibleWidth }) => ({ label, contentWidth, visibleWidth })),
-    title: document.title, coveredCount,
+    title: document.title, coveredCount, scrollY: Math.round(window.scrollY),
+    canvas: (() => { const d = document.createElement('div'); d.style.cssText = 'background:Canvas;position:absolute;width:0;height:0'; document.body.appendChild(d); const c = parse(getComputedStyle(d).backgroundColor); d.remove(); return c; })(),
+    webFonts: (() => { const all = [...document.fonts]; return { declared: [...new Set(all.map((f) => f.family.replace(/["']/g, '')))], loaded: [...new Set(all.filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, '')))] }; })(),
   };
 }
 
-function score(raw) {
-  const page = [raw.bodyBg, raw.htmlBg].find((c) => c && c.a > 0) || { r: 255, g: 255, b: 255, a: 1 };
-  const base = C.over(page, { r: 255, g: 255, b: 255, a: 1 });
-  const out = { coveredTextRuns: raw.coveredCount, viewport: `${raw.vw}x${raw.vh}`, pageHeight: raw.scrollH, screens: +(raw.scrollH / raw.vh).toFixed(2) };
+function score(raw, want) {
+  const canvas = raw.canvas && raw.canvas.a > 0 ? raw.canvas : { r: 255, g: 255, b: 255, a: 1 }; // the browser's own page colour: dark under a dark scheme
+  const page = [raw.bodyBg, raw.htmlBg].find((c) => c && c.a > 0) || canvas;
+  const base = C.over(page, canvas);
+  const out = { coveredTextRuns: raw.coveredCount, viewport: `${want.width}x${want.height}`, scrollY: raw.scrollY, pageHeight: raw.scrollH, screens: +(raw.scrollH / raw.vh).toFixed(2) };
 
   // ---- contrast ----
   const contrast = [];
@@ -196,8 +225,10 @@ function score(raw) {
     for (const l of [...t.layers].reverse()) bg = C.over(l, bg);
     const fg = C.over({ ...t.color, a: t.color.a * t.opacity }, bg);
     const ratio = C.wcag(fg, bg), lc = Math.abs(C.apca(fg, bg)), n = need(t.size, t.weight, 'text');
-    const pw = ratio >= n.wcag, pa = lc >= n.lc - 5; // APCA is advisory: allow a small margin before calling it borderline
-    contrast.push({ text: t.text, size: t.size, weight: t.weight, fg: C.hex(fg), bg: C.hex(bg), wcag: +ratio.toFixed(2), apca: Math.round(lc), verdict: t.image ? 'unknown (image or gradient behind)' : t.outlined ? 'unknown (text has a shadow or outline: judge by eye)' : pw && pa ? 'pass' : pw || pa ? 'borderline' : 'FAIL', opacity: +t.opacity.toFixed(2) });
+    const pw = ratio >= n.wcag;
+    // WCAG is the verdict. APCA is a second opinion: flag only a pass that APCA puts far below its target.
+    const verdict = t.image ? 'unknown (image or gradient behind)' : t.outlined ? 'unknown (text has a shadow or outline: judge by eye)' : !pw ? 'FAIL' : lc < n.lc - 15 ? 'look' : 'pass';
+    contrast.push({ text: t.text, size: t.size, weight: t.weight, fg: C.hex(fg), bg: C.hex(bg), wcag: +ratio.toFixed(2), apca: Math.round(lc), verdict, opacity: +t.opacity.toFixed(2) });
   }
   const key = (c) => `${c.fg}|${c.bg}|${c.size}|${c.weight}`;
   const group = new Map();
@@ -226,6 +257,7 @@ function score(raw) {
   for (const [k, n] of bySize) if (n >= 9) {
     const cells = T.filter((t) => `${t.w}x${t.h}` === k && t.gap != null && t.gap <= 2);
     if (cells.length < 9) continue;
+    if (cells[0].w / cells[0].h > 2 || cells[0].h / cells[0].w > 2 || Math.min(cells[0].w, cells[0].h) < 12) continue; // bars of a chart, not a board
     const min = Math.min(cells[0].w, cells[0].h);
     out.grids.push({ cell: k, count: cells.length, verdict: min < 24 ? 'FAIL (cells under 24)' : min < 32 ? 'cells under 32: hard to hit accurately' : min < 44 ? 'cells under 44: acceptable for a board, check on the smallest phone' : 'ok' });
     for (const c of cells) c.grid = true;
@@ -233,7 +265,7 @@ function score(raw) {
   out.targets = T.filter((t) => !t.grid).map(({ label, w, h, gap, verdict, firstScreen }) => ({ label, w, h, gap, verdict, firstScreen })).sort((a, b) => Math.min(a.w, a.h) - Math.min(b.w, b.h));
 
   // ---- overflow ----
-  out.overflow = { horizontalScroll: raw.scrollW > raw.vw + 1, pageWidth: raw.scrollW, offscreen: raw.wide, sidewaysScrollers: raw.scrollers, clippedText: raw.texts.filter((t) => t.clipped).map((t) => t.text) };
+  out.overflow = { horizontalScroll: raw.scrollW > want.width + 1, pageWidth: raw.scrollW, screenWidth: want.width, cutOffByContainer: raw.cut, offscreen: raw.wide, sidewaysScrollers: raw.scrollers, clippedText: raw.texts.filter((t) => t.clipped).map((t) => t.text) };
 
   // ---- type ----
   const sizes = new Map(), fams = new Map(), weights = new Map();
@@ -251,8 +283,8 @@ function score(raw) {
   const body = prose.size ? { value: [...prose.entries()].sort((a, b) => b[1] - a[1])[0][0] } : share(sizes)[0];
   out.type = {
     sizes: share(sizes).sort((a, b) => a.value - b.value), distinctSizes: sz.length, families: share(fams), weights: share(weights).sort((a, b) => a.value - b.value),
-    bodySize: body ? body.value : null, smallest: sz[0] || null, largest: sz[sz.length - 1] || null,
-    largestToBody: body && sz.length ? +(sz[sz.length - 1] / body.value).toFixed(2) : null,
+    commonSize: body ? body.value : null, webFonts: raw.webFonts, smallest: sz[0] || null, largest: sz[sz.length - 1] || null,
+    largestToCommon: body && sz.length ? +(sz[sz.length - 1] / body.value).toFixed(2) : null,
     tinyText: raw.texts.filter((t) => t.size < 11).map((t) => `${t.size}px "${t.text}"`).slice(0, 12),
     tightSteps: sz.slice(1).map((s, i) => [sz[i], s]).filter(([a, b]) => b / a < 1.1).map(([a, b]) => `${a}→${b}`),
     longLines: raw.texts.filter((t) => t.chars > 80 && t.size > 0 && t.w / (t.size * 0.5) > 80).map((t) => `${Math.round(t.w / (t.size * 0.5))} chars/line: "${t.text}"`).slice(0, 6),
@@ -276,86 +308,135 @@ function score(raw) {
   return out;
 }
 
-function summarise(a, name, vp) {
-  const L = [];
-  const fails = a.contrast.filter((c) => c.verdict === 'FAIL'), border = a.contrast.filter((c) => c.verdict === 'borderline'), unk = a.contrast.filter((c) => c.verdict.startsWith('unknown'));
-  L.push(`\n=== ${name} @ ${vp} (${a.viewport}), ${a.screens} screen(s) tall ===`);
-  if (a.coveredTextRuns) L.push(`(${a.coveredTextRuns} text run(s) are covered by an overlay and were left out: this audit describes the top layer)`);
-  L.push(`Contrast: ${fails.length} failing style(s), ${border.length} borderline, ${unk.length} unmeasurable, of ${a.contrast.length}`);
-  for (const c of fails.concat(border).slice(0, 10)) L.push(`  ${c.verdict.padEnd(10)} ${c.wcag}:1 Lc${c.apca}  ${c.fg} on ${c.bg}  ${c.size}px/${c.weight}${c.opacity < 1 ? ' opacity ' + c.opacity : ''}  ×${c.count}  "${c.text}"`);
+function summarise(a, name, vp, quiet) {
+  const rows = []; // [isProblem, text], in reading order
+  const add = (problem, text) => rows.push([problem, text]);
+  const fails = a.contrast.filter((c) => c.verdict === 'FAIL'), look = a.contrast.filter((c) => c.verdict === 'look'), unk = a.contrast.filter((c) => c.verdict.startsWith('unknown'));
+  const head = `\n=== ${name} @ ${vp} (${a.viewport}), ${a.screens} screen(s) tall ===`;
+  if (a.scrollY) add(true, `NOTE: the page is scrolled ${a.scrollY}px down, so "first screen" below is not the top. Add a "top" step, or ask why the page scrolled itself.`);
+  if (a.stepError) add(true, `STEP FAILED: ${a.stepError}. The shot shows whatever was on screen.`);
+  if (a.coveredTextRuns) add(false, `(${a.coveredTextRuns} text run(s) are covered by an overlay and were left out: this audit describes the top layer)`);
+  add(fails.length > 0, `Contrast: ${fails.length} failing style(s), ${look.length} to check by eye, ${unk.length} unmeasurable, of ${a.contrast.length}`);
+  for (const c of fails.slice(0, 10)) add(true, `  FAIL  ${c.wcag}:1 Lc${c.apca}  ${c.fg} on ${c.bg}  ${c.size}px/${c.weight}${c.opacity < 1 ? ' opacity ' + c.opacity : ''}  ×${c.count}  "${c.text}"`);
+  for (const c of look.slice(0, 4)) add(false, `  look  ${c.wcag}:1 passes, but APCA Lc${c.apca} is low for ${c.size}px/${c.weight}  ${c.fg} on ${c.bg}  "${c.text}"`);
   const bad = a.targets.filter((t) => t.verdict !== 'ok');
-  L.push(`Tap targets: ${bad.length} of ${a.targets.length} under 44px`);
-  for (const g of a.grids) L.push(`  grid: ${g.count} cells of ${g.cell}: ${g.verdict}`);
-  for (const t of bad.slice(0, 10)) L.push(`  ${t.verdict.padEnd(18)} ${t.w}x${t.h}  gap ${t.gap}  "${t.label}"`);
-  const o = a.overflow;
-  L.push(`Overflow: ${o.horizontalScroll ? `PAGE SCROLLS SIDEWAYS (content ${o.pageWidth}px wide)` : 'none'}${o.offscreen.length ? '; off-screen: ' + o.offscreen.map((w) => `"${w.label}" to x=${w.right}`).slice(0, 4).join(', ') : ''}${o.sidewaysScrollers.length ? '; sideways scroller(s): ' + o.sidewaysScrollers.map((w) => `"${w.label}" ${w.contentWidth}px in ${w.visibleWidth}px`).slice(0, 3).join(', ') : ''}${o.clippedText.length ? `; ${o.clippedText.length} clipped text run(s): ` + o.clippedText.slice(0, 3).map((s) => `"${s}"`).join(', ') : ''}`);
-  const t = a.type;
-  L.push(`Type: ${t.distinctSizes} sizes [${t.sizes.map((s) => `${s.value}px ${(s.share * 100).toFixed(0)}%`).join(', ')}]; body ${t.bodySize}px; largest is ${t.largestToBody}x body; families: ${t.families.map((f) => f.value).join(', ')}; weights: ${t.weights.map((w) => w.value).join('/')}`);
-  if (t.tightSteps.length) L.push(`  sizes too close to read as different levels: ${t.tightSteps.join(', ')}`);
-  if (t.tinyText.length) L.push(`  under 11px: ${t.tinyText.slice(0, 5).join('; ')}`);
-  if (t.longLines.length) L.push(`  long lines: ${t.longLines.slice(0, 2).join('; ')}`);
-  if (t.tightLeading.length) L.push(`  tight line-height on paragraphs: ${t.tightLeading.slice(0, 2).join('; ')}`);
+  add(bad.length > 0, `Tap targets: ${bad.length} of ${a.targets.length} under 44px`);
+  for (const g of a.grids) add(g.verdict !== 'ok', `  grid: ${g.count} cells of ${g.cell}: ${g.verdict}`);
+  for (const t of bad.slice(0, 10)) add(true, `  ${t.verdict.padEnd(18)} ${t.w}x${t.h}  gap ${t.gap}  "${t.label}"`);
+  const o = a.overflow, ov = [];
+  if (o.horizontalScroll) ov.push(`PAGE IS ${o.pageWidth}px WIDE ON A ${o.screenWidth}px SCREEN`);
+  if (o.cutOffByContainer.length) ov.push('content cut off by its container: ' + o.cutOffByContainer.slice(0, 3).map((c) => `last ${c.by}px of "${c.label}" hidden by ${c.container}`).join(', '));
+  if (o.offscreen.length) ov.push('past the screen edge: ' + o.offscreen.map((w) => `"${w.label}" to x=${w.right}`).slice(0, 4).join(', '));
+  if (o.sidewaysScrollers.length) ov.push('sideways scroller(s), check there is a cue: ' + o.sidewaysScrollers.map((w) => `"${w.label}" ${w.contentWidth}px in ${w.visibleWidth}px`).slice(0, 3).join(', '));
+  if (o.clippedText.length) ov.push(`${o.clippedText.length} clipped text run(s): ` + o.clippedText.slice(0, 3).map((x) => `"${x}"`).join(', '));
+  add(ov.length > 0, 'Overflow: ' + (ov.length ? ov.join('; ') : 'none'));
+  const t = a.type, wf = t.webFonts, notLoaded = wf.declared.filter((f) => !wf.loaded.includes(f));
+  add(false, `Type: ${t.distinctSizes} sizes [${t.sizes.map((x) => `${x.value}px ${(x.share * 100).toFixed(0)}%`).join(', ')}]; most common ${t.commonSize}px; largest is ${t.largestToCommon}x that; declared families: ${t.families.map((f) => f.value).join(', ')}${wf.declared.length ? `; web fonts loaded: ${wf.loaded.join(', ') || 'none'}` : '; no web fonts (a system font was drawn, and it differs per device)'}; weights: ${t.weights.map((w) => w.value).join('/')}`);
+  if (notLoaded.length) add(true, `  web fonts declared but NOT loaded here (the shot may show a fallback): ${notLoaded.join(', ')}`);
+  if (t.tightSteps.length) add(true, `  sizes too close to read as different levels: ${t.tightSteps.join(', ')}`);
+  if (t.tinyText.length) add(true, `  under 11px: ${t.tinyText.slice(0, 5).join('; ')}`);
+  if (t.longLines.length) add(true, `  long lines: ${t.longLines.slice(0, 2).join('; ')}`);
+  if (t.tightLeading.length) add(true, `  tight line-height on paragraphs: ${t.tightLeading.slice(0, 2).join('; ')}`);
   const al = a.alignment;
-  L.push(`Alignment (first screen): ${al.leftEdges} left edges for ${al.textRuns} text runs, ${al.strayEdges} used once; ${al.centredText} centred runs`);
-  L.push(`Density (first screen): ${a.density.wordsOnFirstScreen} words, ${a.density.targetsOnFirstScreen} tappable things`);
-  return L.join('\n');
+  add(false, `Alignment (first screen): ${al.leftEdges} left edges for ${al.textRuns} text runs, ${al.strayEdges} used once; ${al.centredText} centred runs`);
+  add(false, `Density (first screen): ${a.density.wordsOnFirstScreen} words, ${a.density.targetsOnFirstScreen} tappable things`);
+  const shown = quiet ? rows.filter((r) => r[0]) : rows;
+  return [head, ...(shown.length ? shown.map((r) => r[1]) : ['(no measured problems)'])].join('\n');
 }
 
 const CVD_FILTER = `<svg xmlns="http://www.w3.org/2000/svg" style="position:absolute;width:0;height:0"><filter id="vd-deutan" color-interpolation-filters="linearRGB"><feColorMatrix type="matrix" values="0.367322 0.860646 -0.227968 0 0  0.280085 0.672501 0.047413 0 0  -0.011820 0.042940 0.968881 0 0  0 0 0 1 0"/></filter></svg>`;
 
 async function runSteps(page, steps) {
   for (const raw of steps.split(';').map((s) => s.trim()).filter(Boolean)) {
-    const i = raw.indexOf(':'), verb = raw.slice(0, i), arg = raw.slice(i + 1);
-    if (verb === 'wait') await page.waitForTimeout(+arg);
-    else if (verb === 'press') await page.keyboard.press(arg);
-    else if (verb === 'scroll') await page.mouse.wheel(0, +arg);
-    else if (verb === 'fill') { const j = arg.indexOf('='); await page.fill(arg.slice(0, j), arg.slice(j + 1)); }
-    else if (verb === 'click') {
-      const byText = page.getByText(arg, { exact: true }).first();
-      if (await byText.count()) await byText.click(); else await page.locator(arg).first().click();
-    } else throw new Error('unknown step: ' + raw);
+    const i = raw.indexOf(':'), verb = i < 0 ? raw : raw.slice(0, i), arg = i < 0 ? '' : raw.slice(i + 1).trim();
+    try {
+      if (verb === 'wait') await page.waitForTimeout(+arg);
+      else if (verb === 'press') await page.keyboard.press(arg);
+      else if (verb === 'scroll') await page.mouse.wheel(0, +arg);
+      else if (verb === 'top') await page.evaluate(() => window.scrollTo(0, 0));
+      else if (verb === 'eval') await page.evaluate(arg);
+      else if (verb === 'fill') { const j = arg.indexOf('='); await page.fill(arg.slice(0, j), arg.slice(j + 1), { timeout: 4000 }); }
+      else if (verb === 'click') {
+        const byText = page.getByText(arg, { exact: true }).first();
+        if (await byText.count()) await byText.click({ timeout: 4000 }); else await page.locator(arg).first().click({ timeout: 4000 });
+      } else throw new Error('unknown step');
+    } catch (e) { return `"${raw}": ${String(e.message).split('\n')[0].slice(0, 140)}`; }
     await page.waitForTimeout(250);
   }
+  return null;
+}
+
+async function sheet(browser, out, vp, rows) {
+  // One picture of every page at this viewport: normal, squint, colour-blind. Makes "look at every image" feasible.
+  const cell = (f, cap) => `<figure><img src="file://${path.resolve(f)}"><figcaption>${cap}</figcaption></figure>`;
+  const html = `<style>body{margin:16px;font:12px system-ui;background:#888;color:#fff}section{display:flex;gap:8px;margin-bottom:20px;align-items:flex-start}figure{margin:0}img{width:240px;display:block;background:#fff}h2{font-size:14px;margin:0 0 4px}</style>` +
+    rows.map((r) => `<h2>${r.name}</h2><section>${cell(r.base + '.png', 'as seen')}${cell(r.base + '.squint.png', 'squint')}${cell(r.base + '.deutan.png', 'red-green colour-blind')}</section>`).join('');
+  const tmp = path.join(out, `sheet.${vp}.html`);
+  fs.writeFileSync(tmp, html);
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 600 } }), page = await ctx.newPage();
+  await page.goto('file://' + path.resolve(tmp)); await page.waitForTimeout(300);
+  await page.screenshot({ path: path.join(out, `sheet.${vp}.png`), fullPage: true });
+  await ctx.close(); fs.unlinkSync(tmp);
+  console.log(`  wrote ${path.join(out, `sheet.${vp}.png`)}`);
 }
 
 async function main() {
   const o = args();
   if (!o._.length && !o.serve) { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].split('/*')[1]); process.exit(2); }
   const { chromium } = require('playwright');
-  let srv = null, url;
-  if (o.serve) { srv = await serve(o.serve); url = srv.origin + (o.path || '/'); }
-  else url = /^[a-z]+:\/\//.test(o._[0]) ? o._[0] : 'file://' + path.resolve(o._[0]);
-  const name = o.name || (o.serve ? path.basename(path.resolve(o.serve)) + (o.path || '').replace(/\W+/g, '-') : url.replace(/^[a-z]+:\/\//, '').replace(/[?#].*$/, '').replace(/\/index\.html?$/, '').split('/').filter(Boolean).slice(-2).join('-').replace(/\.html?$/, '')).replace(/[^\w.-]+/g, '-') || 'page';
+  let srv = null, pages;
+  const slug = (u) => (u.replace(/^[a-z]+:\/\//, '').replace(/#.*$/, '').replace(/\/index\.html?/, '').replace(/\.html?/, '').split('/').filter(Boolean).slice(-2).join('-').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '')) || 'page';
+  if (o.serve) { srv = await serve(o.serve); pages = [{ url: srv.origin + (o.path || '/'), name: o.name || path.basename(path.resolve(o.serve)) + (o.path || '').replace(/\W+/g, '-') }]; }
+  else pages = o._.map((t) => {
+    const url = /^[a-z]+:\/\//.test(t) ? t : 'file://' + path.resolve(t.split('?')[0]) + (t.includes('?') ? '?' + t.split('?').slice(1).join('?') : '');
+    return { url, name: o._.length === 1 && o.name ? o.name : (o.name ? o.name + '-' : '') + slug(url) };
+  });
+  const vps = o.viewports.split(',').map((v) => {
+    const m = v.match(/^(\d+)x(\d+)$/);
+    if (m) return { key: v, size: { width: +m[1], height: +m[2] } };
+    if (!VIEWPORTS[v]) { console.error(`unknown viewport "${v}"`); process.exit(2); }
+    return { key: v, size: VIEWPORTS[v] };
+  });
+  const init = o['init-script'] ? fs.readFileSync(o['init-script'], 'utf8') : null;
+  const css = o.css ? fs.readFileSync(o.css, 'utf8') : null;
   fs.mkdirSync(o.out, { recursive: true });
   const browser = await chromium.launch();
   let failed = false;
-  try {
-    for (const vp of o.viewports.split(',')) {
-      if (!VIEWPORTS[vp]) throw new Error(`unknown viewport "${vp}"`);
-      const ctx = await browser.newContext({ viewport: VIEWPORTS[vp], deviceScaleFactor: 2, isMobile: vp !== 'desktop', hasTouch: vp !== 'desktop', colorScheme: o.dark ? 'dark' : o.light ? 'light' : 'no-preference' });
-      const page = await ctx.newPage();
-      const errors = [];
-      page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 200)));
-      await page.goto(url, { waitUntil: 'load' });
-      await page.waitForTimeout(+o.wait);
-      if (o.do) await runSteps(page, o.do);
-      const base = path.join(o.out, `${name}.${vp}`);
-      await page.screenshot({ path: base + '.png', fullPage: !!o.full });
-      if (!o['no-audit']) {
-        const a = score(await page.evaluate(collect));
-        a.url = url; a.pageErrors = errors;
-        fs.writeFileSync(base + '.audit.json', JSON.stringify(a, null, 2));
-        console.log(summarise(a, name, vp));
-        if (errors.length) console.log('Page errors: ' + errors.slice(0, 3).join(' | '));
-      }
-      await page.evaluate((svg) => { document.body.insertAdjacentHTML('beforeend', svg); document.documentElement.style.filter = 'grayscale(1) blur(5px)'; }, CVD_FILTER);
-      await page.screenshot({ path: base + '.squint.png', fullPage: !!o.full, scale: 'css' });
-      await page.evaluate(() => { document.documentElement.style.filter = 'url(#vd-deutan)'; });
-      await page.screenshot({ path: base + '.deutan.png', fullPage: !!o.full, scale: 'css' });
-      console.log(`  wrote ${base}.png, .squint.png, .deutan.png${o['no-audit'] ? '' : ', .audit.json'}`);
+  for (const vp of vps) {
+    const rows = [];
+    for (const pg of pages) {
+      const wide = vp.size.width >= 1000;
+      const ctx = await browser.newContext({ viewport: vp.size, deviceScaleFactor: 2, isMobile: !wide, hasTouch: !wide, colorScheme: o.dark ? 'dark' : o.light ? 'light' : 'no-preference' });
+      try {
+        const page = await ctx.newPage();
+        if (init) await page.addInitScript(init);
+        const errors = [];
+        page.on('pageerror', (e) => errors.push(String(e.message).slice(0, 200)));
+        await page.goto(pg.url, { waitUntil: 'load' });
+        await page.waitForTimeout(+o.wait);
+        if (css) await page.addStyleTag({ content: css });
+        const stepError = o.do ? await runSteps(page, o.do) : null;
+        const base = path.join(o.out, `${pg.name}.${vp.key}`);
+        await page.screenshot({ path: base + '.png', fullPage: !!o.full });
+        if (!o['no-audit']) {
+          const a = score(await page.evaluate(collect), vp.size);
+          a.url = pg.url; a.pageErrors = errors; a.stepError = stepError;
+          fs.writeFileSync(base + '.audit.json', JSON.stringify(a, null, 2));
+          console.log(summarise(a, pg.name, vp.key, !!o.quiet));
+          if (errors.length) console.log('Page errors: ' + errors.slice(0, 3).join(' | '));
+        } else if (stepError) console.log(`STEP FAILED on ${pg.name}: ${stepError}`);
+        await page.evaluate((svg) => { document.body.insertAdjacentHTML('beforeend', svg); document.documentElement.style.filter = 'grayscale(1) blur(5px)'; }, CVD_FILTER);
+        await page.screenshot({ path: base + '.squint.png', fullPage: !!o.full, scale: 'css' });
+        await page.evaluate(() => { document.documentElement.style.filter = 'url(#vd-deutan)'; });
+        await page.screenshot({ path: base + '.deutan.png', fullPage: !!o.full, scale: 'css' });
+        if (!o.quiet) console.log(`  wrote ${base}.png, .squint.png, .deutan.png${o['no-audit'] ? '' : ', .audit.json'}`);
+        rows.push({ name: pg.name, base });
+        if (stepError) failed = true;
+      } catch (e) { console.error(`shoot failed on ${pg.name} @ ${vp.key}: ${String(e.message).split('\n')[0]}`); failed = true; }
       await ctx.close();
     }
-  } catch (e) { console.error('shoot failed: ' + e.message); failed = true; }
+    if (o.sheet && rows.length) await sheet(browser, o.out, vp.key, rows);
+  }
   await browser.close();
   if (srv) srv.server.close();
   process.exit(failed ? 1 : 0);

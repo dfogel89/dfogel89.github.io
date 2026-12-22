@@ -2,7 +2,7 @@
 'use strict';
 /* How many different values is this UI actually built from?
 
-     node token-audit.js <dir-or-file> [more paths...] [--json] [--top 12]
+     node token-audit.js <dir-or-file> [more paths...] [--json] [--top 12] [--per-file]
 
    Reads React Native / JS / TS style objects and CSS / HTML, and counts the
    distinct font sizes, font weights, colours, corner radii, spacing values,
@@ -75,6 +75,11 @@ function scan(file, acc) {
   cssNums(/\bborder(?:-[a-z]+){0,2}-radius\s*:\s*([^;}"']+)/g, 'radius');
   cssNums(/\b(?:padding|margin)(?:-(?:top|bottom|left|right|inline|block))?\s*:\s*([^;}"']+)/g, 'spacing');
   cssNums(/\b(?:gap|row-gap|column-gap)\s*:\s*([^;}"']+)/g, 'spacing');
+  const ls = /\bletter-spacing\s*:\s*(-?\d*\.?\d+)(px|em|rem)?/g;
+  while ((m = ls.exec(src))) bump(acc.letterSpacing, m[1].replace(/^(-?)\./, '$10.') + (m[2] || 'px'), rel);
+  // clamp(min, preferred, max): count the two ends, which are the sizes actually reached
+  const cl = /\bfont-size\s*:\s*clamp\(\s*(\d+(?:\.\d+)?)px\s*,[^,]+,\s*(\d+(?:\.\d+)?)px\s*\)/g;
+  while ((m = cl.exec(src))) { bump(acc.fontSize, String(+m[1]), rel); bump(acc.fontSize, String(+m[2]), rel); }
   const fw = /\bfont-weight\s*:\s*(\d{3}|bold|normal)/g;
   while ((m = fw.exec(src))) bump(acc.fontWeight, m[1] === 'bold' ? '700' : m[1] === 'normal' ? '400' : m[1], rel);
 
@@ -124,9 +129,22 @@ function main() {
   const json = args.includes('--json');
   const topI = args.indexOf('--top');
   const top = topI >= 0 ? +args[topI + 1] : 12;
+  const perFile = args.includes('--per-file');
   const paths = args.filter((a, i) => !a.startsWith('--') && !(topI >= 0 && i === topI + 1));
   if (!paths.length) { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].split('/*')[1]); process.exit(2); }
 
+  const fresh = () => ({ files: 0, fontSize: new Map(), fontWeight: new Map(), radius: new Map(), spacing: new Map(), color: new Map(), opacity: new Map(), letterSpacing: new Map() });
+  if (perFile) {
+    // One line per file: the quick way to see whether a set of pages or screens is one family.
+    console.log('sizes weights radii spacing colours hues  file');
+    for (const p of paths) for (const f of walk(path.resolve(p), [])) {
+      const a = fresh(); scan(f, a); if (!a.files) continue;
+      const hues = Object.keys(familyCounts(a.color)).filter((k) => k !== 'neutral').length;
+      console.log([a.fontSize.size, a.fontWeight.size, a.radius.size, a.spacing.size, a.color.size, hues].map((n, i) => String(n).padStart([5, 7, 5, 7, 7, 4][i])).join(' ') + '  ' + path.relative(process.cwd(), f));
+    }
+    console.log('\nThen run without --per-file on the whole set: near-duplicate colours ACROSS files are the measure of how far the family has drifted.');
+    return;
+  }
   const acc = { files: 0, fontSize: new Map(), fontWeight: new Map(), radius: new Map(), spacing: new Map(), color: new Map(), opacity: new Map(), letterSpacing: new Map() };
   for (const p of paths) for (const f of walk(path.resolve(p), [])) scan(f, acc);
 

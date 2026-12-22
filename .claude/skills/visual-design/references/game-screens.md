@@ -105,11 +105,18 @@ The owner's playbook defines the pattern (staged single-topic popups; an accordi
 
 These are the first thing a non-player sees.
 
+**Judging "does it look like its app".** Read the app's theme file and compare four things: accent colour, page background, wordmark typeface, corner radius. If the app's source is not available, say the comparison could not be made. Record each game's four values in `calibration-log.md` once known, so the next audit does not have to rediscover them.
+
 - An invite page has one job: get the visitor into the game. Game name, who invited them or the room code, one primary button, store links as secondary. Above the fold on a small phone.
 - It should look like the app it opens: same accent, same wordmark, same radius. A generic page breaks the handoff.
+- An invite page has three states and each needs designing: app installed (hands off, so the page is seen for a moment at most), app not installed (the page is the pitch: say what the game is in one line and where to get it), and no code or a bad code (say so plainly and offer the way forward).
 - A replay page is a play screen without controls: the same board rendering and highlight vocabulary as the app, with transport controls (start, back, forward, end) at thumb height and at least 44px each.
 - Policy pages: body at 16 to 17px, line height 1.5 to 1.6, text column capped near 680px, clear headings. Nothing else.
-- One shared stylesheet or one shared set of tokens across all the pages of one site, so the games feel like a family.
+- **Stepping through a replay must not move the page.** The board stays where it is while the move list scrolls inside its own box. A page that scrolls itself on every step loses the board.
+- A board must fit the narrowest phone: add up cell width times columns plus gaps against 320px, and derive the cell size from the available width.
+- Symbol characters used as controls or pieces (media arrows, chess glyphs) may be drawn as colour emoji on phones. Use inline SVG or images for anything that must look the same everywhere.
+- Mobile browsers: `100vh` is taller than the visible area while the toolbar is showing; prefer `100dvh` with a fallback. Declare `color-scheme` only if both schemes were designed and checked.
+- **One set of tokens across the pages of one site**, so the games feel like a family. A shared stylesheet is the tidy way, and it has a cost: pages that are deliberately single self-contained files (easy to copy, mirrored by a test in the app) lose that. The middle path is an identical block of CSS custom properties at the top of each page, with per-game values for accent and board colours only. State the trade when recommending either.
 
 ## 9. A family of games
 

@@ -82,6 +82,6 @@ A visual problem is at most **Major** unless it stops someone doing something. D
 
 **Can be measured from code and a browser render**: contrast, target size, overflow, type sizes, spacing consistency, first-screen content, colour-blind distinguishability, whether states exist in code.
 
-**Needs a device and a person**: whether a gesture feels right, whether an animation is too slow, whether a flow is confusing in play, real keyboard behaviour, real safe-area behaviour, real fonts on iOS and Android, haptics, performance.
+**Needs a device and a person**: whether symbol characters are drawn as emoji, whether a gesture feels right, whether an animation is too slow, whether a flow is confusing in play, real keyboard behaviour, real safe-area behaviour, real fonts on iOS and Android, haptics, performance.
 
 Say which kind each finding is. Web rendering of a React Native app is close for layout and colour, but fonts, shadows, safe areas and the keyboard differ from the phone.

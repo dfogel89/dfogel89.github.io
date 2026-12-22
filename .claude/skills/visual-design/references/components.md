@@ -80,6 +80,7 @@ A button hierarchy with exactly three levels. [convention]
 - **One family**, one stroke weight, one size grid (20 or 24). On Expo, `@expo/vector-icons` ships several complete sets (Ionicons, Feather, MaterialCommunityIcons): pick one set and use only it.
 - Icon plus label beats icon alone for anything not universal. Universal: back, close, search, settings, share, play, pause.
 - Emoji as icons render differently on every platform and never match a typeface. Use them for content (reactions, avatars), not for controls.
+- Plain-looking symbol characters are a trap: ⏮ ▶ ⏭ ★ ✓ ♟ and many arrows have emoji forms, and iOS and Android may draw them as colour emoji at a different size. A desktop or headless browser will not show this. For controls and game pieces use an icon set, an image or SVG; if a character must be used, append U+FE0E to request the text form and check on a phone.
 - Optical size: an icon beside 16px text is usually 18 to 20px, vertically centred on the text's x-height, not its box.
 
 ## 9. Empty, loading and error states

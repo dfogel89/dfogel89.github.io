@@ -106,7 +106,7 @@ About 1 in 12 men and 1 in 200 women have a red-green colour-vision deficiency. 
 
 - **Never use colour alone** to carry a state. Pair it with an icon, a label, a shape, a position or a pattern.
 - Red/green pairs are the worst case and the most tempting (win/lose, correct/wrong). Give them different lightness as well as different hue, and an icon.
-- `contrast.js --distinct` reports the distance between every pair of a set under normal vision and three simulated deficiencies. Under 10 fails; also read the `dL` column, because a set that survives only on hue will not survive at small sizes.
+- `contrast.js --distinct` reports the distance between every pair of a set under normal vision and three simulated deficiencies. **Under 10 fails**: the colours cannot carry meaning. **10 to 16 is weak**: acceptable only when something else also tells the two apart (a name, a position, a shape, an icon), which is a convention-level finding if nothing does. **16 and above is fine.** Also read the `dL` column, because a set that survives only on hue will not survive at small sizes.
 - `shoot.js` writes a `.deutan.png` of every screen. Look at it: can you still tell whose turn it is, which answer was right, which squares are highlighted?
 
 ## 8. Common failures and the fix
