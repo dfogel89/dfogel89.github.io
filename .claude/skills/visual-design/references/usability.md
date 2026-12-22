@@ -76,6 +76,8 @@ Rate usability problems by consequence, not by how easy they were to find.
 | **Minor** | Friction, noticed but worked around | Small target with space around it; an unclear icon |
 | **Polish** | Nobody is hindered; quality perception | Inconsistent radius; off-scale spacing |
 
+**When a second signal carries the same information** (an unreadable banner, but the square is also marked), rate for the reader who gets the least: someone colour-blind, on a small phone, new to the game. If the second signal reaches that reader reliably, drop one level; if it does not, keep the level.
+
 A visual problem is at most **Major** unless it stops someone doing something. Do not inflate aesthetic findings by borrowing usability severity.
 
 ## 5. What can and cannot be judged from here

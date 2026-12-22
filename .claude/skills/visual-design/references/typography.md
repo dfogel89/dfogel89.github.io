@@ -15,7 +15,18 @@ Pick the sizes once. Every text style in the app is one of them. A scale that wo
 | Secondary | 13 / 18 | regular | Supporting text, list metadata |
 | Caption | 11 or 12 / 16 | regular or medium | Labels, timestamps, legal |
 
-Rules behind the table:
+**The compact scale, for play-screen chrome only.** A board game's play screen cannot afford the sizes above around the board. There, use a denser set and keep the board large:
+
+| Role | Size / line height | Use |
+|---|---|---|
+| Name, value | 15 or 16 / 20 | Player name, score, clock |
+| Label on a control | 14 / 18 | Button and chip labels in play chrome |
+| Supporting | 12 / 16 | Status, hand captions, counts |
+| Smallest | 11 / 14 | Fine labels. Nothing in chrome goes below this |
+
+Coordinates and indexes drawn on the board itself are game objects and may be smaller, but must still be legible at 320 wide. The compact scale is a working recommendation of this skill, not a published standard; tune it per game and record the result in `calibration-log.md`.
+
+Rules behind the tables:
 
 - **Adjacent sizes differ by at least about 15%.** 13 and 13.5, or 12 and 12.5, are the same size to the eye. They only add inconsistency. `shoot.js` reports these as "sizes too close". Fractional sizes are almost always a nudge that should have been a scale step.
 - **Body is 15 to 17px on a phone.** iOS's default body is 17pt and its floor is 11pt; Material's body is 14 to 16 and its smallest label 11. Below 11 is not a style, it is unreadable. [measured: platform guidance]
@@ -55,7 +66,7 @@ A custom face earns its place when it gives the app a recognisable voice. If you
 
 ## 5. Text colour [convention]
 
-Three text colours, no more: primary (near-black / near-white), secondary, tertiary. Emphasis inside a paragraph comes from weight, not from a fourth colour. Accent-coloured text means "tappable"; do not use it for decoration or headings, or links stop reading as links.
+Three text colours, no more: primary (near-black / near-white), secondary, tertiary. Emphasis inside a paragraph comes from weight, not from a fourth colour. Accent-coloured text means "tappable"; do not use it for decoration or headings, or links stop reading as links. The exception is identity: where the accent is also a player's or side's colour (their name, their moves in a list), that use is fine, provided tappable accent text nearby is also bold or underlined so the two are not confused.
 
 Do not use grey text on a coloured background. Grey on colour goes muddy. Use a lighter or darker shade of the background's own hue, or white at reduced opacity.
 

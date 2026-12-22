@@ -16,15 +16,16 @@ A knowledge base and a set of instruments for judging and improving how an inter
 ## Hard rules
 
 1. **Evidence before opinion.** Every finding cites a measurement, a file and line, or a named screenshot.
-2. **Tag every claim** as measured, convention or taste (defined in `references/principles.md`). Taste is offered as options with a recommendation, never reported as a defect.
-3. **Measure against what the element actually sits on**, with opacity composited, in every theme.
-4. **Look at the render.** No audit and no change is finished until the screen has been rendered and looked at, including the squint and colour-blind versions.
-5. **Mock up before shipping.** Visual changes go to the owner as before/after images for approval before they are built into an app.
-6. **One kind of change at a time**, in the order structure → hierarchy → spacing → type → colour → depth → states and motion.
-7. **Systemic before local.** Fix the token and the shared component, not forty call sites.
-8. **Do not change behaviour.** Design work does not touch game logic, and the app's own checks run after every edit.
-9. **Say what you could not see.** Motion, haptics, real device fonts, the keyboard and safe areas cannot be judged from a headless browser.
-10. **Record what you learn.** The owner's reactions go into `references/calibration-log.md` in the same session.
+2. **The owner's recorded decisions are not findings.** `references/calibration-log.md` lists what has already been decided for these apps; the defaults in these references give way to it.
+3. **Tag every claim** as measured, convention or taste (defined in `references/principles.md`). Taste is offered as options with a recommendation, never reported as a defect.
+4. **Measure against what the element actually sits on**, with opacity composited, in every theme.
+5. **Look at the render.** No audit and no change is finished until the screen has been rendered and looked at, including the squint and colour-blind versions.
+6. **Mock up before shipping.** Visual changes go to the owner as before/after images for approval before they are built into an app.
+7. **One kind of change at a time**, in the order structure → hierarchy → spacing → type → colour → depth → states and motion.
+8. **Systemic before local.** Fix the token and the shared component, not forty call sites.
+9. **Do not change behaviour.** Design work does not touch game logic, and the app's own checks run after every edit.
+10. **Say what you could not see.** Motion, haptics, real device fonts, the keyboard and safe areas cannot be judged from a headless browser.
+11. **Record what you learn.** The owner's reactions go into `references/calibration-log.md` in the same session.
 
 ## Reference files
 
@@ -50,7 +51,7 @@ In `scripts/`. Node 18+, no installs needed except Playwright for `shoot.js` (al
 |---|---|
 | `token-audit.js <paths>` | How many distinct font sizes, weights, radii, spacing values and colours is this UI built from? Which are off-scale or near-duplicates? |
 | `shoot.js <url or file>` / `--serve <dir>` | What does the screen look like at phone sizes, squinted, and to a colour-blind player? What are the real contrast, tap-target, overflow, type, alignment and density numbers? |
-| `contrast.js <fg> <bg>` / `--distinct ...` | Does this pair pass, on WCAG and APCA? Can these meaning-carrying colours be told apart under colour-blindness? |
+| `contrast.js <fg> <bg>` / `--distinct ...` / `--fix ...` | Does this pair pass? Can these meaning-carrying colours be told apart under colour-blindness? What is the smallest change to one token that passes on every background it sits on? |
 | `palette.js --hue <deg>` / `--from <hex>` | A full neutral + accent + semantic palette with light and dark role mappings, already contrast-checked. |
 
 ## Workflow in brief

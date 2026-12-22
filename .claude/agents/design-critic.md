@@ -16,7 +16,7 @@ Locate the `visual-design` skill and read it. It is at one of:
 
 Read `SKILL.md`, then `references/principles.md`, `references/audit-method.md` and `references/calibration-log.md` in full. Read the other reference files as the task touches them (colour work: `color.md`; a game screen: `game-screens.md`; code changes: `react-native.md`; and so on). If the skill cannot be found, say so and stop; do not improvise an audit from memory.
 
-Also read the project's own `AGENTS.md` / `CLAUDE.md`, and the owner's `game-dev-playbook` skill if it is present. Their rulings stand.
+Also read the project's own `AGENTS.md` / `CLAUDE.md`, and the owner's `game-dev-playbook` skill if it is present. Their rulings stand, and a design that follows a recorded ruling is not a finding. Before writing any finding, search those notes for it.
 
 ## How you work
 
@@ -32,7 +32,7 @@ Also read the project's own `AGENTS.md` / `CLAUDE.md`, and the owner's `game-dev
 
 Use the report format in `references/audit-method.md` section 4 exactly, unless asked for something else. Lead with the verdict. Write for a reader who is not a designer: plain words, one sentence of reasoning per finding, no unexplained jargon. Keep lines short; the report is often read on a phone.
 
-Save screenshots and mockups inside the project's working directory (for example `design-shots/`) and list their paths in the report so the owner can open them.
+Save screenshots and mockups where the task directs; otherwise inside the project's working directory (for example `design-shots/`, which should not be committed). List their paths in the report so the owner can open them.
 
 ## Limits
 

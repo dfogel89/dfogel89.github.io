@@ -47,7 +47,7 @@ Every screen has one thing that matters most right now. The design's first job i
 
 **De-emphasise instead of emphasising.** When something does not stand out, the usual fix is to quieten its neighbours, not to make it louder. Secondary text gets a softer colour and a smaller size, secondary buttons lose their fill, labels shrink. Making everything bold is the same as making nothing bold. [convention]
 
-**One primary action per view.** A filled accent button says "this is the thing to do". Two filled buttons side by side say nothing. The second action is an outline or plain text; a destructive action is plain red text until it is confirmed. [convention]
+**One primary action per view.** A filled accent button says "this is the thing to do". Two filled buttons side by side say nothing. When a view conditionally gains a more urgent action (Resume appears beside Play), the urgent one becomes the primary and the usual one steps down for as long as it is there. The second action is an outline or plain text; a destructive action is plain red text until it is confirmed. [convention]
 
 **Labels are quieter than the data they label.** "STREAK" under a big number is right: the number is the content. But quiet does not mean illegible: a label still has to pass contrast, and should not drop below 11px. [measured for the floor, convention for the rest]
 
@@ -57,9 +57,9 @@ Every screen has one thing that matters most right now. The design's first job i
 
 **Space shows what belongs together** (the Gestalt law of proximity). The gap inside a group must be clearly smaller than the gap between groups, or the grouping is ambiguous. A reliable ratio is 1:2 or more: 8 inside, 16 to 24 between. A label 12px from its own field and 12px from the previous field belongs to neither. [convention, with perceptual basis]
 
-**Start with more space than feels natural, then remove.** Cramped is the default failure of a self-built UI, because each element was added to a screen that already existed. Generous padding inside containers (16 to 24 on a phone) and clear air around the main object is the single cheapest move toward "sleek". [convention]
+**Which way to err depends on the screen.** On menus, home, settings, dialogs, results and web pages, the usual failure of a self-built UI is cramped: start with more space than feels natural (16 to 24 padding inside containers, clear air around the main object), then remove. [convention]
 
-**But a game screen has a hard height budget.** On a board game, vertical space belongs to the board first. Generosity is spent around the board and the primary action; chrome gets tight, consistent spacing. Do not pad a game screen until it scrolls.
+**On a play screen the usual failure is the opposite: height.** Vertical space belongs to the board first, the hand and primary action second, and everything else gets tight, consistent spacing from the compact scale in `typography.md` section 1. Never pad a play screen until it scrolls. What gives way when it does not fit is in `game-screens.md` section 2.
 
 **Empty space must look intended.** A screen whose content stops at 40% of the height with a blank remainder reads as unfinished. Either centre the group vertically, anchor the primary action to the bottom (where the thumb is), or use the room for the thing that gives the screen character (art, a board preview, recent games). [convention]
 
@@ -102,7 +102,7 @@ These are small, and together they are most of the difference between "works" an
 
 ## 7. What "simple, sleek, modern, not busy, not minimalist" means in practice
 
-This is the owner's stated target, translated into decisions you can check:
+This is the owner's stated target, translated into decisions you can check. The specific numbers under "Modern" describe one current style and are **[taste]**: an app that is internally consistent at a 10 radius and 14px labels is not defective, and the job is never to restyle a coherent app toward a house look. Use this list to diagnose an app that lacks a direction, not to overrule one that has one.
 
 - **Simple**: one primary action per screen; at most three levels of emphasis; no sentence where an object, icon or position already says it.
 - **Sleek**: one spacing scale, one radius family, consistent margins, no stray edges, no nudged values. Sleekness is consistency more than it is any particular style.

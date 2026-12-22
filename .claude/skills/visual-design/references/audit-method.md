@@ -4,7 +4,7 @@ An audit is evidence, a judgement, and a proposal, kept separate. Nobody should 
 
 ## 1. Before looking
 
-1. Read the app's own notes: `AGENTS.md`, `CLAUDE.md`, and, if the `claude-skills` repo is available, `game-dev-playbook/references/ui-ux-conventions.md`, `global-directives.md` and the game's notes file. Decisions recorded there are settled. Do not report them as findings; if one conflicts with a principle here, mention it once, briefly, as a question.
+1. Read the app's own notes: `AGENTS.md`, `CLAUDE.md`, and, if the `claude-skills` repo is available, `game-dev-playbook/references/ui-ux-conventions.md`, `global-directives.md` and the game's notes file. A game's notes file can run to thousands of lines. Read `ui-ux-conventions.md` in full; for the game's notes, read the headings, then **search it for each candidate finding before you write the finding** (the screen name, the component name, the words for the thing: "home", "pill", "strip", "card face"). Say in the report that the notes were searched, not read whole. Decisions recorded there are settled. Do not report them as findings; if one conflicts with a principle here, mention it once, briefly, as a question.
 2. Read `calibration-log.md` in this skill. It records what the owner accepted and rejected before.
 3. Find where style lives: a theme or tokens file, a shared components file, inline styles in screens. Note the stack and whether changes can ship over the air.
 4. List the screens. For a game: home, lobby or setup, play (several states), result, rules or onboarding, settings, history. Decide which you can render and which you can only read.
@@ -17,7 +17,8 @@ Run from this skill's `scripts/` folder. Node 18+; `shoot.js` needs Playwright.
 
 ```bash
 # How many distinct values is the UI built from?
-node scripts/token-audit.js <app>/screens <app>/components.tsx <app>/App.tsx
+node scripts/token-audit.js <app>/screens <app>/components.tsx <app>/App.tsx   # leave a multi-palette theme file out
+node scripts/token-audit.js <app>/screens --where fontSize=15.5               # file:line for a value
 
 # Render and measure. A web page:
 node scripts/shoot.js path/to/page.html --viewports small,phone,desktop --out shots
@@ -29,6 +30,9 @@ node scripts/shoot.js --serve /tmp/app-web --out shots --name play --do "fill:in
 # A specific pair, or a set of colours that carry meaning:
 node scripts/contrast.js "#847a7b" "#eae7e1" --size 10.5
 node scripts/contrast.js --distinct "#2f8c58" "#b24848"
+node scripts/contrast.js --distinct --fill light=#f2e9dc dark=#8a3f4a last=#d9a6ae   # board fills, named
+# The smallest change that makes one token pass everywhere it is used:
+node scripts/contrast.js --fix "#847a7b" --on "#eae7e1" "#f7f5f1" "#f3e6e7"
 
 # Many pages at once, problems only, plus one contact sheet per viewport:
 node scripts/shoot.js a.html b.html "c.html?code=1234" --viewports small,phone --quiet --sheet --out shots
@@ -45,7 +49,12 @@ Then **look at every screenshot**: the normal one, the `.squint.png` and the `.d
 - Does it look like it belongs to the same app as the other screens?
 - If this were a stranger's app, what would you guess about how much care went into it, and what gives that impression?
 
+**Driving a game.** `--do` takes `click?:` for things that may or may not appear (first-run tips, random deals), `tap:x,y` for board squares with no text, and `shot:name` to capture several states of one game in a single run. For anything more involved, write a Playwright script and `require('./shoot.js')` for `shoot(page, base, {width, height})`, which gives the same pictures and measurements. States that cannot be reached by playing (game over, a response window, a full hand) need a seeded saved game through `--init-script`; when you work out how to seed one for an app, add the recipe to that app's notes.
+
 The script output needs interpreting. Known false signals:
+- React Native's `Switch` draws a teal knob on the web regardless of the colours set in code. It is not a stray accent. Check the code.
+- `fontFamily: "serif"` draws Times in the headless browser, Georgia on iOS and Noto Serif on Android. Judge the choice of a serif, not its exact shapes.
+- Colour emoji are skipped by the contrast check: they have no text colour.
 - The contrast verdict is WCAG. A "look" line means WCAG passes but APCA rates it well below target, which happens mostly with light text on dark or thin small text: open the screenshot at real size and decide by eye. Do not report "look" lines as failures.
 - Links inside a sentence are left out of the tap-target count on purpose (they are exempt). Standalone links in a footer are counted.
 - A headless Linux browser has no Apple or Android system fonts and draws no colour emoji the way a phone does. Symbol characters used as icons (media-control arrows, chess pieces, stars, check marks, arrows) can be replaced by colour emoji on iOS and Android, changing size, colour and alignment. If the code uses such characters as controls or pieces, flag it as "not verifiable here" and recommend an image, an icon font, or appending the text-presentation selector (U+FE0E).
@@ -128,6 +137,7 @@ Rules for the report:
 - **No jargon without a gloss.** Write for a reader who is not a designer. Say "the gap inside a group should be smaller than the gap between groups", not "violates proximity".
 - **Teach as you go, briefly.** One sentence of principle per finding is worth more than a separate lecture. The owner wants to learn the reasons.
 - **Never present taste as a defect.** "I would choose X" belongs under Options with the alternatives.
+- **Mockups in a report-only audit.** A report with no mockups is complete if it has no Options, or if its Options say plainly "described in words; mockups on request". Do not present a choice between colours in words alone and ask for a decision.
 - **Disagree with the owner's reference when warranted.** If something in the named reference app would not suit this game, say so and why.
 
 ## 5. Proposals and mockups
@@ -138,7 +148,7 @@ A standing rule from the owner: **show a mockup for approval before shipping a v
 - Change one kind of thing per mockup (spacing only, then type, then colour), so the owner can tell which change did what and say yes to some and no to others.
 - For taste choices, show two or three variants of the same screen, labelled, with your pick.
 - For a web page, the cheapest mock is an override stylesheet: `node scripts/shoot.js page.html --css after.css --name page-after`. Nothing in the project changes.
-- For an app, build the mock as a small static HTML file rendered through `shoot.js`, or as a branch of the app screenshotted from the web export. State which, because an HTML mock is an approximation of the app.
+- For an app, `--css` does not work (react-native-web styles are inline). The reliable route is to copy the app to a scratch folder, change the token there, re-export for web and shoot the same state before and after. For a one-value change, an `eval:` step that rewrites inline styles in the page is quicker but approximate. Never edit the real project to make a mockup. State which, because an HTML mock is an approximation of the app.
 - Never ship several unrelated visual changes in one build when the result cannot be seen from here.
 
 ## 6. Making changes

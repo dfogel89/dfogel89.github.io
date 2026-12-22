@@ -2,7 +2,7 @@
 'use strict';
 /* How many different values is this UI actually built from?
 
-     node token-audit.js <dir-or-file> [more paths...] [--json] [--top 12] [--per-file]
+     node token-audit.js <dir-or-file> [more paths...] [--json] [--top 12] [--per-file] [--where fontSize=13.5]
 
    Reads React Native / JS / TS style objects and CSS / HTML, and counts the
    distinct font sizes, font weights, colours, corner radii, spacing values,
@@ -130,6 +130,17 @@ function main() {
   const topI = args.indexOf('--top');
   const top = topI >= 0 ? +args[topI + 1] : 12;
   const perFile = args.includes('--per-file');
+  const wi = args.indexOf('--where');
+  if (wi >= 0) {
+    // Where is this value used? e.g. --where fontSize=13.5, --where radius=9, --where "#847a7b"
+    const q = args[wi + 1], files = args.filter((a, i) => !a.startsWith('--') && i !== wi + 1).flatMap((p) => walk(path.resolve(p), []));
+    const [prop, val] = q.includes('=') ? q.split('=') : [null, q];
+    const names = { fontSize: 'fontSize|font-size', radius: 'border[A-Za-z-]*[Rr]adius', spacing: 'padding[A-Za-z-]*|margin[A-Za-z-]*|gap', fontWeight: 'fontWeight|font-weight', letterSpacing: 'letterSpacing|letter-spacing', opacity: 'opacity' };
+    const esc = val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = prop ? new RegExp(`\\b(?:${names[prop] || prop})\\s*:\\s*["']?${esc}(?:px)?\\b`) : new RegExp(esc, 'i');
+    for (const f of files) fs.readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (re.test(line)) console.log(`${path.relative(process.cwd(), f)}:${i + 1}: ${line.trim().slice(0, 110)}`); });
+    return;
+  }
   const paths = args.filter((a, i) => !a.startsWith('--') && !(topI >= 0 && i === topI + 1));
   if (!paths.length) { console.log(fs.readFileSync(__filename, 'utf8').split('*/')[0].split('/*')[1]); process.exit(2); }
 
@@ -166,6 +177,11 @@ function main() {
     console.log(`\n${flag}${label}: ${n} distinct (rule of thumb: ${b} or fewer)`);
     const rows = numeric ? sorted(m, true) : sorted(m).slice(0, top);
     console.log('  ' + rows.map(([k, v]) => `${k}×${v.n}`).join('  '));
+    if (numeric && n > b) {
+      // The cheap wins: values used once or twice. Snapping them to a neighbour is how a count comes down.
+      const rare = rows.filter(([, v]) => v.n <= 2).map(([k]) => k);
+      if (rare.length) console.log(`  used only once or twice: ${rare.join(', ')}  (snapping these leaves ${n - rare.length})`);
+    }
     if (!numeric && m.size > top) console.log(`  … and ${m.size - top} more`);
   };
 
@@ -185,7 +201,9 @@ function main() {
     console.log(`\nNear-duplicate colours (OKLab distance under 2.5: the eye cannot tell these apart, so they are one decision typed twice): ${dups.length} pair(s)`);
     dups.slice(0, top).forEach((d) => console.log(`  ${d.a} ~ ${d.b}  (distance ${d.d})`));
   }
-  console.log('\nNote: a themed app keeps colours in one palette file on purpose; judge colour count per palette, not across palettes.');
+  console.log('\nNot counted: sizes computed at run time (fontSize: w * 0.52). Those are usually game objects, which have their own sizes by right.');
+  console.log('Find where a value is used with: --where fontSize=13.5 | --where radius=9 | --where "#847a7b"');
+  console.log('\nNote: leave a multi-palette theme file out of the paths (it floods the colour count); check each palette with contrast.js instead. A themed app keeps colours in one palette file on purpose; judge colour count per palette, not across palettes.');
 }
 
 main();

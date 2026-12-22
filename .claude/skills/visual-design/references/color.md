@@ -66,7 +66,7 @@ Always measured against the colour the element **actually sits on**, after compo
 
 Apple's guidance is the same 4.5:1 floor and suggests aiming for 7:1 on custom colours, especially small text.
 
-**APCA** is a newer perceptual measure (reported as Lc) that the scripts print alongside. It is not yet a standard, but it corrects two places where the WCAG ratio misleads: it is stricter about light text on dark backgrounds, and it accounts for size and weight. Use it as a second opinion: Lc 90 preferred and Lc 75 minimum for body text, Lc 60 for larger or bolder content text, Lc 45 for headlines and icons, Lc 30 the floor for placeholders and disabled text, and below Lc 15 treat a shape as invisible. When WCAG passes and APCA fails, look at the element at real size before deciding.
+**APCA** is a newer perceptual measure (reported as Lc) that the scripts print alongside. **It is advisory here: the verdict is WCAG.** It is not yet a standard, but it corrects two places where the WCAG ratio misleads: it is stricter about light text on dark backgrounds, and it accounts for size and weight. Use it as a second opinion: Lc 90 preferred and Lc 75 minimum for body text, Lc 60 for larger or bolder content text, Lc 45 for headlines and icons, Lc 30 the floor for placeholders and disabled text, and below Lc 15 treat a shape as invisible. When WCAG passes and APCA fails, look at the element at real size before deciding.
 
 **Small text needs more contrast, not less.** The common mistake is making captions both small and pale.
 

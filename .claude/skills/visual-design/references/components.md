@@ -13,7 +13,7 @@ A button hierarchy with exactly three levels. [convention]
 | **Tertiary** | Text only, accent or secondary-text colour | Minor and navigational actions | Any |
 | **Destructive** | Tertiary in danger colour; filled danger only inside its confirm dialog | Resign, delete, leave | |
 
-- **Height 48 to 52** for primary and secondary on phones; never under 44. Horizontal padding 16 to 24. Label 16 or 17, heavy. Radius 10 to 14, or full pill: pick one for the app. [measured for the 44 floor]
+- **Height 48 to 52** for primary and secondary on menus, dialogs and home; never under 44 there. In play-screen chrome, where height is the scarce thing, 36 to 40 visual height is acceptable **if** the hit area is brought to 44 with `hitSlop` and neighbours are at least 8 apart. Horizontal padding 16 to 24. Label 16 or 17, heavy. Radius 10 to 14, or full pill: pick one for the app. [measured for the 44 floor]
 - **Two equal choices** (play a friend / play the computer) are two buttons of the same level, side by side or stacked, equal width. Do not make one primary unless one really is the default. Two genuinely equal options can both be secondary-styled cards with an icon; that often looks better than one filled and one pale button, which implies a preference that is not there.
 - **Full-width primary at the bottom of the screen** is the phone convention: it is where the thumb is, and it gives a short screen a floor.
 - **Label**: a verb and its object, or the outcome ("Play B7", "Buy for 1 point"). Sentence case. One line; shrink or truncate data-driven labels rather than wrapping.
@@ -32,7 +32,8 @@ A button hierarchy with exactly three levels. [convention]
 ## 2. Touch targets [measured]
 
 - **44 x 44pt minimum** hit area (Apple). Material says 48dp with 8dp between targets. WCAG 2.2 AA accepts 24 x 24 CSS px as an absolute floor.
-- The **visual** can be smaller than the **hit area**: a 20px icon with `hitSlop` 12 is a 44px target. In React Native set `hitSlop`; on the web use padding.
+- The **visual** can be smaller than the **hit area**: a 20px icon with `hitSlop` 12 is a 44px target. This is the owner's recorded convention (at least 20 x 20 visual plus `hitSlop` 12). `shoot.js` sees only the visual size, so read the code before reporting a small target in an app.
+- **When "44px targets" and "the play screen must not scroll" collide, not scrolling wins**, and the target keeps its hit area through `hitSlop` rather than its visual size. Neither rule is dropped. In React Native set `hitSlop`; on the web use padding.
 - Small targets must not be neighbours. Two 34px chips 2px apart is a mis-tap generator. `shoot.js` flags "small and crowded".
 - Destructive actions are never adjacent to frequent ones.
 - Text links in a row (`How to play` `Color`) are 16px-tall targets. Give them 12px vertical padding or make them proper tertiary buttons.
@@ -73,7 +74,7 @@ A button hierarchy with exactly three levels. [convention]
 - **Dialog**: a question that blocks. Title (heading size), one or two sentences, actions at the bottom. Width up to about 320 on phones, radius 16 to 20, scrim behind at 40 to 60% black. The playbook fixes the button order (Cancel left, primary right, full width).
 - **Bottom sheet**: for choices and secondary content on phones. It is closer to the thumb than a centred dialog and feels more modern. Radius on the top corners only, a small grabber, dismiss by swipe or scrim tap.
 - **Toast / banner**: a non-blocking notice, 2 to 4 seconds, one line, never the only place an important fact appears.
-- Never stack a dialog on a dialog.
+- Avoid stacking a dialog on a dialog as a design. (As an implementation matter a sheet sometimes has to render inside an open dialog on iOS; the owner's playbook records that case, and it is not a finding.)
 
 ## 8. Icons
 

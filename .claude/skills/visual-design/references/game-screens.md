@@ -2,6 +2,8 @@
 
 Applying the principles to board, card, word and puzzle games on a phone. Tags as in `principles.md`.
 
+**These are defaults for a screen nobody has decided yet.** Several of them have already been decided differently for the owner's games, for reasons found in play (where the two players sit, what the home screen holds, how cards are drawn). `calibration-log.md` lists those rulings. Check it before turning anything in this file into a finding: a layout that follows a recorded ruling is not a defect, however it compares with the defaults here.
+
 ## 1. The reference: a polished chess app
 
 The owner named the chess.com app as the target feel: "simple, sleek, modern, uncomplicated, communicative, clear, maybe not quite minimalist, but not busy".
@@ -42,7 +44,8 @@ Layout, top to bottom, for a two-player board game on a phone:
 5. Your hand, rack or controls.
 6. Primary action, bottom, within thumb reach.
 
-- **No scrolling on a play screen.** Measure the stack at 320 x 568 and 375 x 667, not only on a tall phone.
+- **No scrolling on a play screen.** Measure the stack at 320 x 568, 375 x 667 and 360 x 800, in the tallest state (hand full, a banner showing, a clock running), not only at the start of a game on a tall phone. `shoot.js` reports "THE SCREEN SCROLLS" when an inner scroll area overflows.
+- **When it does not fit, give things up in this order**: (1) remove chrome that repeats what the board already shows; (2) collapse empty regions to nothing instead of reserving their height; (3) tighten vertical gaps to the compact scale; (4) make strips denser (one line instead of two); (5) move secondary controls into the header or a sheet; (6) only then size the board from the available height. Step 6 trades against a recorded preference in at least one of the owner's games that the board does not shrink to make room, so propose it as a question with the numbers (how many pixels over, on which phones), not as a fix.
 - **The board has a frame.** A board that touches other content looks unfinished. Give it a consistent margin and either a subtle border, a radius of 4 to 8 on its outer corners, or a soft shadow. On a dark page, an inset well slightly darker than the page stops dark squares dissolving into the background.
 - **Chrome recedes.** Strips, logs and buttons around the board are neutral. If a status banner is more saturated than the board, the hierarchy is inverted.
 - **Mirror the two players.** Same components, same order, opponent above, you below. Asymmetric strips make the screen look improvised.
@@ -61,6 +64,8 @@ Every piece of state has a home on an object. [convention; the owner's playbook 
 | Score | A number in a fixed place, tabular figures, with a brief tick animation on change |
 | Pending / waiting | The opponent's strip shows activity (a subtle animated ellipsis or pulse), not a paragraph |
 
+**Testing a highlight vocabulary.** The question is a matrix: every state fill against each plain square colour and against every other state, in every theme. Take the fills from the theme file and run `node scripts/contrast.js --distinct --fill light=#... dark=#... last=#... selected=#... check=#...` once per theme (`--fill` uses the thresholds for large areas: under 6 is the same square, 6 to 10 needs a second cue such as a ring or icon). `shoot.js` also prints the closest pair of fills actually on the board in each shot. A state that is only a slightly different fill, with no ring, dot or icon, is "colour alone".
+
 **A small, fixed highlight vocabulary.** Decide once what each board highlight means and never reuse a treatment: for example a soft tint for "last move", a dot for "legal target", a ring for "selected", a red glow for "danger". Four is plenty. Each must be distinguishable in greyscale and in the `.deutan.png`, and each must contrast against both light and dark squares.
 
 ## 4. Pieces, cards and tiles
@@ -70,6 +75,7 @@ These are where character lives. [taste, with guidance]
 - **Give objects physicality**: a slight gradient or inner highlight, a soft shadow beneath, a clean edge. A tile that looks like a tile invites being touched.
 - **Consistency of light.** If tiles are lit from the top, so are cards, buttons and pieces.
 - **Legibility at play size.** The glyph on a tile or the index on a card must read at the smallest size it is shown. Check at 320 wide.
+- **Pieces drawn as text glyphs with an outline or shadow.** A light piece on a light square has almost no contrast of its own; the outline is the shape. So judge the outline: its colour needs about 3:1 against **both** square colours, and it must be a crisp edge, not a soft glow (a blurred shadow thins out at small sizes and renders differently on iOS, Android and the web). This cannot be settled from a headless browser. Report it as "not verified", say exactly what to look at on the phone (the lightest piece on the lightest square at the smallest board size), and note that pieces as images or SVG with a real stroke remove the question. [judgement of this skill, not a published rule]
 - **Face-down and disabled states are designed**, not dimmed versions of the face-up state.
 - **Dragging lifts**: scale 1.05 to 1.1 and a deeper shadow while held, settle on drop.
 - Cards: portrait about 5:7, 6 to 10% corner radius, a clear hierarchy inside the card (name, art or glyph, type). In a hand, overlap or scroll; never shrink until unreadable.
@@ -118,7 +124,11 @@ These are the first thing a non-player sees.
 - Mobile browsers: `100vh` is taller than the visible area while the toolbar is showing; prefer `100dvh` with a fallback. Declare `color-scheme` only if both schemes were designed and checked.
 - **One set of tokens across the pages of one site**, so the games feel like a family. A shared stylesheet is the tidy way, and it has a cost: pages that are deliberately single self-contained files (easy to copy, mirrored by a test in the app) lose that. The middle path is an identical block of CSS custom properties at the top of each page, with per-game values for accent and board colours only. State the trade when recommending either.
 
-## 9. A family of games
+## 9. Themes
+
+For an app with several themes: render every screen in the default theme, then the play screen once in each other theme, and compute the rest (contrast of each palette's role pairs, the highlight matrix). Say which themes were seen and which were only computed. Any copy that names a colour ("the gold border", "the red square") is a likely fault in a themed app: grep the rules and tips for colour words and check each against every theme.
+
+## 10. A family of games
 
 Several games by one maker should feel related without being identical. [taste, with guidance]
 
