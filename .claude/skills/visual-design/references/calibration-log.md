@@ -29,7 +29,7 @@ Rulings found in the owner's playbook that contradict a default in these referen
 
 | Default in this skill | What was decided | Scope |
 |---|---|---|
-| Opponent strip above the board, yours below | You on the left, opponent on the right, side by side; each player's widgets under their own name | The two-player games |
+| Opponent strip above the board, yours below | You on the left, opponent on the right, side by side | **Axis only** (corrected by the owner, 2026-12-22). For other games the layout is open; what carries over is the principle behind it: "you" stay on one fixed side, with your own widgets under your own name |
 | Build label tiny and in a corner | The build label is a pill under the title | Several games' home screens |
 | Mode choices as separate cards; one primary action | One outlined box holding the two ways to play | One game's home screen |
 | Card faces show name, art, type | Icon-only card faces; the name is in the pop-up | One card game |
@@ -42,7 +42,11 @@ Still to record here: each game's accent, page background, wordmark typeface and
 
 ## Owner reactions
 
-(none yet)
+### 2026-12-22, the first trial summary
+
+- Proposed: this log listed "you left, opponent right" as a ruling for the two-player games, taken from the playbook, where it sits under a heading that says the overhaul's principles apply to every game.
+- Reaction: the owner did not recognise it as a general rule. It was decided for Axis specifically.
+- Lesson: a ruling's scope is the game it was made in unless the owner says otherwise, even when the notes file it under a general heading. When a recorded ruling is used to dismiss a finding in a different game, say which game the ruling came from and ask, instead of treating it as settled. The table above is a summary made by an agent and can be wrong in exactly this way.
 
 ## Self-test findings
 

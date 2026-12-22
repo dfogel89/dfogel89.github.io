@@ -2,7 +2,7 @@
 
 Applying the principles to board, card, word and puzzle games on a phone. Tags as in `principles.md`.
 
-**These are defaults for a screen nobody has decided yet.** Several of them have already been decided differently for the owner's games, for reasons found in play (where the two players sit, what the home screen holds, how cards are drawn). `calibration-log.md` lists those rulings. Check it before turning anything in this file into a finding: a layout that follows a recorded ruling is not a defect, however it compares with the defaults here.
+**These are defaults for a screen nobody has decided yet.** Several of them have already been decided differently for the owner's games, for reasons found in play (where the two players sit, what the home screen holds, how cards are drawn). `calibration-log.md` lists those rulings, each with the game it was made for. A ruling made for one game is not a rule for the others: when it would decide a finding in a different game, name its source and ask. Check it before turning anything in this file into a finding: a layout that follows a recorded ruling is not a defect, however it compares with the defaults here.
 
 ## 1. The reference: a polished chess app
 
