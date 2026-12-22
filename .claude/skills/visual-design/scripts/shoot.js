@@ -80,6 +80,14 @@ function collect() {
     return { r: p[0], g: p[1], b: p[2], a: p.length > 3 ? p[3] : 1 };
   };
   const visible = (el, cs, r) => r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && +cs.opacity > 0.01;
+  /* Is something else drawn on top of this element (a dialog, a scrim, a sticky bar)?
+     Sampled at the centre: covered elements are not what the user is looking at. */
+  const covered = (el, r) => {
+    const x = Math.min(vw - 1, Math.max(0, r.left + r.width / 2)), y = r.top + r.height / 2;
+    if (y < 0 || y >= vh) return false; // off the first screen: cannot sample, assume visible
+    const top = document.elementFromPoint(x, y);
+    return !!top && top !== el && !el.contains(top) && !top.contains(el);
+  };
   const label = (el) => {
     const t = (el.getAttribute('aria-label') || el.innerText || el.value || el.getAttribute('placeholder') || el.getAttribute('title') || '').trim().replace(/\s+/g, ' ');
     return t.slice(0, 48) || '<' + el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + '>';
@@ -98,6 +106,7 @@ function collect() {
     return { layers, image, opacity };
   };
 
+  let coveredCount = 0;
   const texts = [], seen = new Set();
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   let node;
@@ -112,10 +121,11 @@ function collect() {
     let hidden = false;
     for (let p = el.parentElement; p; p = p.parentElement) { const pc = getComputedStyle(p); if (pc.display === 'none' || pc.visibility === 'hidden') { hidden = true; break; } }
     if (hidden) continue;
+    if (covered(el, r)) { coveredCount++; continue; }
     const bd = backdrop(el);
     texts.push({
       text: str.slice(0, 60), chars: str.length, size: parseFloat(cs.fontSize), weight: +cs.fontWeight || 400,
-      family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), color: parse(cs.color), layers: bd.layers, image: bd.image, opacity: bd.opacity,
+      family: cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(), color: parse(cs.color), outlined: (cs.textShadow && cs.textShadow !== 'none') || parseFloat(cs.webkitTextStrokeWidth) > 0, layers: bd.layers, image: bd.image, opacity: bd.opacity,
       x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height),
       lineHeight: parseFloat(cs.lineHeight) || null, upper: cs.textTransform === 'uppercase', tracking: parseFloat(cs.letterSpacing) || 0,
       clipped: el.scrollWidth > el.clientWidth + 1 && /hidden|clip/.test(cs.overflowX + cs.overflow),
@@ -124,16 +134,25 @@ function collect() {
   }
 
   const sel = 'a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=tab],[role=link],[role=checkbox],[role=switch],[role=menuitem],[onclick],[tabindex]:not([tabindex="-1"])';
-  const set = new Set(document.querySelectorAll(sel));
-  document.querySelectorAll('div,span,li,label,svg,img').forEach((el) => { if (getComputedStyle(el).cursor === 'pointer') set.add(el); });
+  const fullScreen = (el) => { const r = el.getBoundingClientRect(); return r.width >= vw * 0.9 && r.height >= vh * 0.9; };
+  /* Real controls first. A control that only wraps other controls (a dialog card that swallows taps,
+     a scrim, a row holding a switch) is a container, so the leaves are what gets measured. */
+  const real = [...document.querySelectorAll(sel)].filter((el) => !fullScreen(el));
+  const realSet = new Set(real);
+  const leaves = real.filter((el) => !real.some((o) => o !== el && el.contains(o)));
+  /* Then things that are tappable only by a pointer cursor (which children inherit): keep the outermost. */
+  const cursorOnly = [];
+  document.querySelectorAll('div,span,li,label,svg,img').forEach((el) => {
+    if (realSet.has(el) || fullScreen(el) || getComputedStyle(el).cursor !== 'pointer') return;
+    for (let p = el.parentElement; p; p = p.parentElement) if (realSet.has(p) || (getComputedStyle(p).cursor === 'pointer' && !fullScreen(p))) return;
+    if (el.querySelector(sel)) return;
+    cursorOnly.push(el);
+  });
   const targets = [];
-  for (const el of set) {
-    // keep the outermost tappable element: a pointer cursor is inherited by children
-    let inner = false;
-    for (let p = el.parentElement; p; p = p.parentElement) if (set.has(p)) { inner = true; break; }
-    if (inner) continue;
+  for (const el of leaves.concat(cursorOnly)) {
     const cs = getComputedStyle(el), r = el.getBoundingClientRect();
     if (!visible(el, cs, r) || el.disabled) continue;
+    if (covered(el, r)) continue;
     targets.push({ label: label(el), tag: el.tagName.toLowerCase(), x: r.left, y: r.top, w: r.width, h: r.height, firstScreen: r.top < vh && r.bottom > 0 });
   }
 
@@ -160,14 +179,14 @@ function collect() {
     bodyBg: parse(getComputedStyle(document.body).backgroundColor), htmlBg: parse(getComputedStyle(document.documentElement).backgroundColor),
     texts, targets, wide: wide.slice(0, 12).map(({ label, right, left }) => ({ label, right, left })),
     scrollers: scrollers.map(({ label, contentWidth, visibleWidth }) => ({ label, contentWidth, visibleWidth })),
-    title: document.title,
+    title: document.title, coveredCount,
   };
 }
 
 function score(raw) {
   const page = [raw.bodyBg, raw.htmlBg].find((c) => c && c.a > 0) || { r: 255, g: 255, b: 255, a: 1 };
   const base = C.over(page, { r: 255, g: 255, b: 255, a: 1 });
-  const out = { viewport: `${raw.vw}x${raw.vh}`, pageHeight: raw.scrollH, screens: +(raw.scrollH / raw.vh).toFixed(2) };
+  const out = { coveredTextRuns: raw.coveredCount, viewport: `${raw.vw}x${raw.vh}`, pageHeight: raw.scrollH, screens: +(raw.scrollH / raw.vh).toFixed(2) };
 
   // ---- contrast ----
   const contrast = [];
@@ -177,8 +196,8 @@ function score(raw) {
     for (const l of [...t.layers].reverse()) bg = C.over(l, bg);
     const fg = C.over({ ...t.color, a: t.color.a * t.opacity }, bg);
     const ratio = C.wcag(fg, bg), lc = Math.abs(C.apca(fg, bg)), n = need(t.size, t.weight, 'text');
-    const pw = ratio >= n.wcag, pa = lc >= n.lc;
-    contrast.push({ text: t.text, size: t.size, weight: t.weight, fg: C.hex(fg), bg: C.hex(bg), wcag: +ratio.toFixed(2), apca: Math.round(lc), verdict: t.image ? 'unknown (image or gradient behind)' : pw && pa ? 'pass' : pw || pa ? 'borderline' : 'FAIL', opacity: +t.opacity.toFixed(2) });
+    const pw = ratio >= n.wcag, pa = lc >= n.lc - 5; // APCA is advisory: allow a small margin before calling it borderline
+    contrast.push({ text: t.text, size: t.size, weight: t.weight, fg: C.hex(fg), bg: C.hex(bg), wcag: +ratio.toFixed(2), apca: Math.round(lc), verdict: t.image ? 'unknown (image or gradient behind)' : t.outlined ? 'unknown (text has a shadow or outline: judge by eye)' : pw && pa ? 'pass' : pw || pa ? 'borderline' : 'FAIL', opacity: +t.opacity.toFixed(2) });
   }
   const key = (c) => `${c.fg}|${c.bg}|${c.size}|${c.weight}`;
   const group = new Map();
@@ -190,6 +209,8 @@ function score(raw) {
   for (const t of T) {
     let gap = Infinity;
     for (const u of T) if (u !== t) {
+      const inside = (a, b) => a.x >= b.x - 1 && a.y >= b.y - 1 && a.x + a.w <= b.x + b.w + 1 && a.y + a.h <= b.y + b.h + 1;
+      if (inside(t, u) || inside(u, t)) continue; // a tappable row holding a tappable control is not crowding
       const dx = Math.max(0, Math.max(t.x, u.x) - Math.min(t.x + t.w, u.x + u.w));
       const dy = Math.max(0, Math.max(t.y, u.y) - Math.min(t.y + t.h, u.y + u.h));
       gap = Math.min(gap, Math.hypot(dx, dy));
@@ -198,7 +219,18 @@ function score(raw) {
     const min = Math.min(t.w, t.h);
     t.verdict = min < 24 ? 'FAIL (under 24)' : min < 44 ? (t.gap != null && t.gap < 8 ? 'small and crowded' : 'small (under 44)') : 'ok';
   }
-  out.targets = T.map(({ label, w, h, gap, verdict, firstScreen }) => ({ label, w, h, gap, verdict, firstScreen })).sort((a, b) => Math.min(a.w, a.h) - Math.min(b.w, b.h));
+  // A board or keyboard: many same-sized cells that touch. Adjacent cells are the design, not crowding.
+  const bySize = new Map();
+  for (const t of T) { const k = `${t.w}x${t.h}`; bySize.set(k, (bySize.get(k) || 0) + 1); }
+  out.grids = [];
+  for (const [k, n] of bySize) if (n >= 9) {
+    const cells = T.filter((t) => `${t.w}x${t.h}` === k && t.gap != null && t.gap <= 2);
+    if (cells.length < 9) continue;
+    const min = Math.min(cells[0].w, cells[0].h);
+    out.grids.push({ cell: k, count: cells.length, verdict: min < 24 ? 'FAIL (cells under 24)' : min < 32 ? 'cells under 32: hard to hit accurately' : min < 44 ? 'cells under 44: acceptable for a board, check on the smallest phone' : 'ok' });
+    for (const c of cells) c.grid = true;
+  }
+  out.targets = T.filter((t) => !t.grid).map(({ label, w, h, gap, verdict, firstScreen }) => ({ label, w, h, gap, verdict, firstScreen })).sort((a, b) => Math.min(a.w, a.h) - Math.min(b.w, b.h));
 
   // ---- overflow ----
   out.overflow = { horizontalScroll: raw.scrollW > raw.vw + 1, pageWidth: raw.scrollW, offscreen: raw.wide, sidewaysScrollers: raw.scrollers, clippedText: raw.texts.filter((t) => t.clipped).map((t) => t.text) };
@@ -214,7 +246,9 @@ function score(raw) {
   }
   const share = (m) => [...m.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => ({ value: k, share: +(v / (chars || 1)).toFixed(3) }));
   const sz = [...sizes.keys()].sort((a, b) => a - b);
-  const body = share(sizes)[0];
+  const prose = new Map();
+  for (const t of raw.texts) if (t.chars >= 4) prose.set(t.size, (prose.get(t.size) || 0) + t.chars);
+  const body = prose.size ? { value: [...prose.entries()].sort((a, b) => b[1] - a[1])[0][0] } : share(sizes)[0];
   out.type = {
     sizes: share(sizes).sort((a, b) => a.value - b.value), distinctSizes: sz.length, families: share(fams), weights: share(weights).sort((a, b) => a.value - b.value),
     bodySize: body ? body.value : null, smallest: sz[0] || null, largest: sz[sz.length - 1] || null,
@@ -238,7 +272,7 @@ function score(raw) {
 
   // ---- density ----
   const words = first.reduce((s, t) => s + t.text.split(' ').length, 0);
-  out.density = { wordsOnFirstScreen: words, textRunsOnFirstScreen: first.length, targetsOnFirstScreen: T.filter((t) => t.firstScreen).length };
+  out.density = { wordsOnFirstScreen: words, textRunsOnFirstScreen: first.length, targetsOnFirstScreen: T.filter((t) => t.firstScreen && !t.grid).length };
   return out;
 }
 
@@ -246,10 +280,12 @@ function summarise(a, name, vp) {
   const L = [];
   const fails = a.contrast.filter((c) => c.verdict === 'FAIL'), border = a.contrast.filter((c) => c.verdict === 'borderline'), unk = a.contrast.filter((c) => c.verdict.startsWith('unknown'));
   L.push(`\n=== ${name} @ ${vp} (${a.viewport}), ${a.screens} screen(s) tall ===`);
+  if (a.coveredTextRuns) L.push(`(${a.coveredTextRuns} text run(s) are covered by an overlay and were left out: this audit describes the top layer)`);
   L.push(`Contrast: ${fails.length} failing style(s), ${border.length} borderline, ${unk.length} unmeasurable, of ${a.contrast.length}`);
   for (const c of fails.concat(border).slice(0, 10)) L.push(`  ${c.verdict.padEnd(10)} ${c.wcag}:1 Lc${c.apca}  ${c.fg} on ${c.bg}  ${c.size}px/${c.weight}${c.opacity < 1 ? ' opacity ' + c.opacity : ''}  ×${c.count}  "${c.text}"`);
   const bad = a.targets.filter((t) => t.verdict !== 'ok');
   L.push(`Tap targets: ${bad.length} of ${a.targets.length} under 44px`);
+  for (const g of a.grids) L.push(`  grid: ${g.count} cells of ${g.cell}: ${g.verdict}`);
   for (const t of bad.slice(0, 10)) L.push(`  ${t.verdict.padEnd(18)} ${t.w}x${t.h}  gap ${t.gap}  "${t.label}"`);
   const o = a.overflow;
   L.push(`Overflow: ${o.horizontalScroll ? `PAGE SCROLLS SIDEWAYS (content ${o.pageWidth}px wide)` : 'none'}${o.offscreen.length ? '; off-screen: ' + o.offscreen.map((w) => `"${w.label}" to x=${w.right}`).slice(0, 4).join(', ') : ''}${o.sidewaysScrollers.length ? '; sideways scroller(s): ' + o.sidewaysScrollers.map((w) => `"${w.label}" ${w.contentWidth}px in ${w.visibleWidth}px`).slice(0, 3).join(', ') : ''}${o.clippedText.length ? `; ${o.clippedText.length} clipped text run(s): ` + o.clippedText.slice(0, 3).map((s) => `"${s}"`).join(', ') : ''}`);
